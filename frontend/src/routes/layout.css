@@ -75,6 +75,45 @@ body {
 	font-family: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
+/* Scoped application shell palette: neutral surfaces + desaturated slate-blue accent */
+.app-shell-theme {
+	--bg: #f4f5f6;
+	--surface: #ffffff;
+	--surface-elevated: #f8f9fa;
+	--ink: #12141b;
+	--mute: #5a6070;
+	--line: #dfe2e7;
+	--v: #47649e;
+	--v-soft: rgba(71, 100, 158, 0.1);
+	--v-ring: rgba(71, 100, 158, 0.35);
+}
+
+:root[data-theme='dark'] .app-shell-theme {
+	--bg: #0c0d10;
+	--surface: #13151b;
+	--surface-elevated: #1a1d26;
+	--ink: #ecedf2;
+	--mute: #8e93a2;
+	--line: #232734;
+	--v: #6b88c4;
+	--v-soft: rgba(107, 136, 196, 0.14);
+	--v-ring: rgba(107, 136, 196, 0.4);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) .app-shell-theme {
+		--bg: #0c0d10;
+		--surface: #13151b;
+		--surface-elevated: #1a1d26;
+		--ink: #ecedf2;
+		--mute: #8e93a2;
+		--line: #232734;
+		--v: #6b88c4;
+		--v-soft: rgba(107, 136, 196, 0.14);
+		--v-ring: rgba(107, 136, 196, 0.4);
+	}
+}
+
 :focus-visible {
 	outline: 2px solid var(--v);
 	outline-offset: 4px;

@@ -20,13 +20,13 @@ IGDB_GAMES_URL = "https://api.igdb.com/v4/games"
 IGDB_IMAGE_BASE = "https://images.igdb.com/igdb/image/upload"
 
 _GAME_FIELDS = (
-    "id,name,slug,summary,first_release_date,category,"
+    "id,name,slug,summary,first_release_date,game_type,"
     "genres.name,platforms.name,platforms.abbreviation,"
     "cover.image_id,url"
 )
-_CATEGORY_UPDATE_OR_PATCH = 14
-_MAIN_GAME_CATEGORY = 0
-_PRIMARY_RELEASE_CATEGORIES = {4, 8, 9, 10}  # standalone_expansion, remake, remaster, expanded_game
+_GAME_TYPE_UPDATE_OR_PATCH = 14
+_MAIN_GAME_TYPE = 0
+_PRIMARY_RELEASE_TYPES = {4, 8, 9, 10}  # standalone_expansion, remake, remaster, expanded_game
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -107,12 +107,21 @@ def _normalize_platforms(raw_platforms: Any) -> list[PlatformInfo]:
     return platforms
 
 
-def _category_priority(raw: dict[str, Any]) -> int:
+def _resolve_game_type(raw: dict[str, Any]) -> int | None:
+    """Return IGDB game_type, falling back to legacy category when present."""
+    game_type = raw.get("game_type")
+    if isinstance(game_type, int):
+        return game_type
+    category = raw.get("category")
+    return category if isinstance(category, int) else None
+
+
+def _game_type_priority(raw: dict[str, Any]) -> int:
     """Rank main games first, followed by major standalone releases, then add-ons."""
-    cat = raw.get("category")
-    if cat == _MAIN_GAME_CATEGORY:
+    game_type = _resolve_game_type(raw)
+    if game_type == _MAIN_GAME_TYPE:
         return 0
-    if cat in _PRIMARY_RELEASE_CATEGORIES:
+    if game_type in _PRIMARY_RELEASE_TYPES:
         return 1
     return 2
 def _normalize_genres(raw_genres: Any) -> list[str]:
@@ -298,7 +307,7 @@ class IGDBService:
         apicalypse = (
             f'search "{escaped_query}"; '
             f"fields {_GAME_FIELDS}; "
-            f"where category != {_CATEGORY_UPDATE_OR_PATCH}; "
+            f"where (game_type != {_GAME_TYPE_UPDATE_OR_PATCH} | game_type = null); "
             f"limit {limit + 1}; "
             f"offset {offset};"
         )
@@ -307,9 +316,11 @@ class IGDBService:
         filtered = [
             item
             for item in raw_items[:limit]
-            if isinstance(item, dict) and "id" in item and item.get("category") != _CATEGORY_UPDATE_OR_PATCH
+            if isinstance(item, dict)
+            and "id" in item
+            and _resolve_game_type(item) != _GAME_TYPE_UPDATE_OR_PATCH
         ]
-        filtered.sort(key=_category_priority)
+        filtered.sort(key=_game_type_priority)
         items = [_to_game_summary(item) for item in filtered]
 
         result = GameSearchResponse(

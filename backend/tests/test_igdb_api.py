@@ -197,9 +197,9 @@ def test_search_excludes_patches_and_prioritizes_main_games() -> None:
             return httpx.Response(
                 200,
                 json=[
-                    {"id": 1, "name": "Game DLC", "category": 1},
-                    {"id": 2, "name": "Game Patch 1.2", "category": 14},
-                    {"id": 3, "name": "Main Game", "category": 0},
+                    {"id": 1, "name": "Game DLC", "game_type": 1},
+                    {"id": 2, "name": "Game Patch 1.2", "game_type": 14},
+                    {"id": 3, "name": "Main Game", "game_type": 0},
                 ],
             )
         return httpx.Response(404)
@@ -212,6 +212,34 @@ def test_search_excludes_patches_and_prioritizes_main_games() -> None:
     with TestClient(app) as client:
         resp = client.get("/api/games/search?q=game")
         assert resp.status_code == 200
-        assert "where category != 14;" in captured["body"]
+        assert "where (game_type != 14 | game_type = null);" in captured["body"]
+        assert "game_type" in captured["body"]
         names = [item["name"] for item in resp.json()["items"]]
         assert names == ["Main Game", "Game DLC"]
+
+
+def test_search_handles_missing_and_null_category_with_game_type() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "id.twitch.tv":
+            return httpx.Response(200, json={"access_token": "tok", "expires_in": 3600})
+        if request.url.host == "api.igdb.com":
+            return httpx.Response(
+                200,
+                json=[
+                    {"id": 101, "name": "Unclassified Entry", "category": None, "game_type": None},
+                    {"id": 102, "name": "Hades", "game_type": 0},
+                    {"id": 103, "name": "Hades Update", "category": None, "game_type": 14},
+                ],
+            )
+        return httpx.Response(404)
+
+    settings = _make_settings()
+    async_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    service = IGDBService(settings=settings, http_client=async_client, min_request_interval=0.0)
+    app = create_app(settings=settings, igdb_service=service)
+
+    with TestClient(app) as client:
+        resp = client.get("/api/games/search?q=hades")
+        assert resp.status_code == 200
+        names = [item["name"] for item in resp.json()["items"]]
+        assert names == ["Hades", "Unclassified Entry"]
