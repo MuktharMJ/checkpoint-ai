@@ -1,1 +1,192 @@
 @import 'tailwindcss';
+
+:root {
+	color-scheme: light;
+	--bg: #eef0ee;
+	--surface: #f7f8f7;
+	--surface-elevated: #ffffff;
+	--ink: #12141b;
+	--mute: #555a68;
+	--line: #c6cac9;
+	--v: #5a2ee5;
+	--v-soft: rgba(90, 46, 229, 0.1);
+	--v-ring: rgba(90, 46, 229, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) {
+		color-scheme: dark;
+		--bg: #0b0c11;
+		--surface: #12141b;
+		--surface-elevated: #171a24;
+		--ink: #ecedf2;
+		--mute: #9a9eae;
+		--line: #282b37;
+		--v: #9d80ff;
+		--v-soft: rgba(157, 128, 255, 0.14);
+		--v-ring: rgba(157, 128, 255, 0.4);
+	}
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--bg: #0b0c11;
+	--surface: #12141b;
+	--surface-elevated: #171a24;
+	--ink: #ecedf2;
+	--mute: #9a9eae;
+	--line: #282b37;
+	--v: #9d80ff;
+	--v-soft: rgba(157, 128, 255, 0.14);
+	--v-ring: rgba(157, 128, 255, 0.4);
+}
+
+html {
+	scroll-behavior: smooth;
+	scroll-padding-top: 2rem;
+}
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--ink);
+	font-family: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
+	font-size: 17px;
+	line-height: 1.55;
+	overflow-x: hidden;
+	transition:
+		background-color 0.4s ease,
+		color 0.4s ease;
+}
+
+.font-display {
+	font-family: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
+	font-weight: 800;
+	font-stretch: 75%;
+	letter-spacing: -0.025em;
+	line-height: 0.92;
+}
+
+.font-mono-meta {
+	font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+.font-product {
+	font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+:focus-visible {
+	outline: 2px solid var(--v);
+	outline-offset: 4px;
+}
+
+.link-underline {
+	text-decoration: none;
+	background: linear-gradient(var(--v), var(--v)) 0 100% / 0 2px no-repeat;
+	transition: background-size 0.28s ease;
+}
+
+.link-underline:hover,
+.link-underline:focus-visible {
+	background-size: 100% 2px;
+}
+
+.btn-chamfer {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	padding: 0.95rem 1.75rem;
+	background: var(--ink);
+	color: var(--bg);
+	font-weight: 700;
+	text-decoration: none;
+	clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+	transition:
+		background-color 0.25s ease,
+		color 0.25s ease,
+		transform 0.2s ease,
+		letter-spacing 0.25s ease;
+}
+
+.btn-chamfer:hover {
+	background: var(--v);
+	color: #ffffff;
+	letter-spacing: 0.02em;
+}
+
+.btn-chamfer:active {
+	transform: translateY(1px);
+}
+
+.reveal {
+	opacity: 0;
+	transform: translateY(36px);
+	transition:
+		opacity 0.8s ease,
+		transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.reveal.in {
+	opacity: 1;
+	transform: none;
+}
+
+@keyframes riseIn {
+	from {
+		opacity: 0;
+		transform: translateY(48px);
+		clip-path: inset(0 0 100% 0);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+		clip-path: inset(-10% -10% -10% 0);
+	}
+}
+
+.hero-line {
+	display: block;
+	animation: riseIn 0.85s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes march {
+	to {
+		stroke-dashoffset: -28;
+	}
+}
+
+.dash-march {
+	stroke-dasharray: 4 10;
+	animation: march 1.4s linear infinite;
+}
+
+@keyframes emberFall {
+	from {
+		transform: translateY(-520px);
+	}
+	to {
+		transform: translateY(40px);
+	}
+}
+
+.ember-fall {
+	animation: emberFall linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html {
+		scroll-behavior: auto;
+	}
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+	}
+	.reveal {
+		opacity: 1;
+		transform: none;
+	}
+}
