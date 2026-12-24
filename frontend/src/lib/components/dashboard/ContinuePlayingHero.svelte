@@ -84,12 +84,6 @@
 					{/if}
 				</div>
 
-				{#if featured.summary}
-					<p class="text-sm text-[#c4c8d4] leading-relaxed line-clamp-2">
-						{featured.summary}
-					</p>
-				{/if}
-
 				<div class="pt-1 flex flex-wrap items-center gap-3">
 					<button
 						type="button"

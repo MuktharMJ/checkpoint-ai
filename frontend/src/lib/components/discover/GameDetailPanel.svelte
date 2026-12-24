@@ -15,6 +15,13 @@
 	let { game, loading, error, onClose, onRetry } = $props();
 
 	const isOpen = $derived(Boolean(game || loading || error));
+	let summaryRevealed = $state(false);
+
+	$effect(() => {
+		// Reset summary reveal whenever a different game is opened
+		game?.id;
+		summaryRevealed = false;
+	});
 
 	$effect(() => {
 		if (!isOpen) return;
@@ -163,18 +170,50 @@
 						<LibraryActions {game} />
 					</div>
 
-					<div class="space-y-2">
-						<h3 class="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--mute)]">
-							Overview
-						</h3>
-						<p class="text-sm sm:text-[15px] leading-relaxed text-[var(--mute)]">
-							{game.summary || 'No overview is currently available for this title.'}
-						</p>
+					<div class="space-y-3">
+						<div class="flex items-center justify-between gap-3">
+							<h3 class="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--mute)]">
+								Overview
+							</h3>
+							{#if game.summary}
+								<button
+									type="button"
+									aria-expanded={summaryRevealed}
+									onclick={() => (summaryRevealed = !summaryRevealed)}
+									class="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--v)] hover:underline cursor-pointer"
+								>
+									{summaryRevealed ? 'Hide overview' : 'Reveal overview'}
+								</button>
+							{/if}
+						</div>
+
+						{#if !game.summary}
+							<p class="text-sm text-[var(--mute)]">
+								No overview is currently available for this title.
+							</p>
+						{:else if summaryRevealed}
+							<p class="text-sm sm:text-[15px] leading-relaxed text-[var(--mute)]">
+								{game.summary}
+							</p>
+						{:else}
+							<div class="p-3.5 border border-[var(--line)] bg-[var(--bg)] space-y-2.5">
+								<p class="text-xs text-[var(--mute)] leading-relaxed">
+									IGDB summaries may contain early-game or plot spoilers. Reveal only if you want
+									to read the publisher description.
+								</p>
+								<button
+									type="button"
+									onclick={() => (summaryRevealed = true)}
+									class="font-mono-meta text-xs uppercase tracking-wider px-3 py-1.5 border border-[var(--line)] text-[var(--ink)] hover:border-[var(--v)] hover:text-[var(--v)] transition-colors cursor-pointer"
+								>
+									Reveal IGDB summary
+								</button>
+							</div>
+						{/if}
 					</div>
 
 					<p class="text-xs font-mono-meta text-[var(--mute)] border-l-2 border-[var(--v)] pl-3 py-1">
-						Storyline fields and gameplay screenshots are omitted from this view. Publisher
-						summaries from IGDB may still describe early-game premises.
+						Storyline fields and gameplay screenshots are omitted from this view.
 					</p>
 				{/if}
 			</div>
