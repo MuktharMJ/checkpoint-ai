@@ -37,5 +37,8 @@
 			"version": "^22.20.0",
 			"onFail": "download"
 		}
+	},
+	"dependencies": {
+		"@lucide/svelte": "^1.96.0"
 	}
 }
