@@ -1,5 +1,5 @@
 <script>
-	import { getContext } from 'svelte';
+	import { getContext, onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { fade } from 'svelte/transition';
 	import {
@@ -12,6 +12,7 @@
 		Sun,
 		X
 	} from '@lucide/svelte';
+	import { libraryStore } from '#lib/stores/library.svelte.js';
 
 	/** @type {{ children: import('svelte').Snippet }} */
 	let { children } = $props();
@@ -19,6 +20,10 @@
 	const theme = getContext('theme');
 
 	let mobileMenuOpen = $state(false);
+
+	onMount(() => {
+		libraryStore.init();
+	});
 
 	const navItems = [
 		{ href: '/dashboard', label: 'Overview', icon: LayoutGrid },
@@ -87,7 +92,12 @@
 							: 'text-[var(--mute)] hover:text-[var(--ink)] hover:bg-[var(--surface-elevated)]'}"
 					>
 						<item.icon class="w-4 h-4 shrink-0" />
-						<span>{item.label}</span>
+						<span class="flex-1">{item.label}</span>
+						{#if item.href === '/library' && libraryStore.counts.all > 0}
+							<span class="font-mono-meta text-[11px] text-[var(--mute)]">
+								{libraryStore.counts.all}
+							</span>
+						{/if}
 					</a>
 				{/each}
 			</nav>
