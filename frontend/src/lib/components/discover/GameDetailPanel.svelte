@@ -1,6 +1,7 @@
 <script>
 	import { fade } from 'svelte/transition';
 	import { Calendar, ExternalLink, Gamepad2, Info, X } from '@lucide/svelte';
+	import LibraryActions from '#lib/components/app/LibraryActions.svelte';
 
 	/**
 	 * @type {{
@@ -154,6 +155,13 @@
 							</div>
 						</div>
 					{/if}
+
+					<div class="space-y-2.5 p-4 border border-[var(--line)] bg-[var(--bg)]">
+						<h3 class="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--mute)]">
+							Personal Library
+						</h3>
+						<LibraryActions {game} />
+					</div>
 
 					<div class="space-y-2">
 						<h3 class="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--mute)]">
