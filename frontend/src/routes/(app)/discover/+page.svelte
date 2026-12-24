@@ -200,17 +200,19 @@
 		</div>
 
 		<form onsubmit={handleSubmit} class="relative max-w-2xl" role="search">
+			<label for="discover-search" class="sr-only">Search games by title</label>
 			<Search
 				class="w-4 h-4 text-[var(--mute)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
 			/>
 			<input
+				id="discover-search"
+				name="q"
 				type="text"
 				inputmode="search"
 				enterkeyhint="search"
 				value={query}
 				oninput={handleQueryInput}
 				placeholder="Search games by title (e.g. Hades, Elden Ring, Control)..."
-				aria-label="Search games by title"
 				class="w-full pl-10 pr-28 py-3 bg-[var(--surface)] border border-[var(--line)] rounded-sm focus:border-[var(--v)] focus:outline-none text-sm sm:text-base text-[var(--ink)] placeholder:text-[var(--mute)]"
 			/>
 			{#if query}
