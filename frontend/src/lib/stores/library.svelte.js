@@ -1,14 +1,27 @@
-import { loadLibrary, saveLibrary, VALID_STATUSES } from './storageAdapter.js';
+import { loadLibraryState, saveLibraryState, VALID_STATUSES } from './storageAdapter.js';
+import {
+	createCheckpointRecord,
+	deleteCheckpointRecord,
+	getCheckpointsForGame,
+	getLatestCheckpointForGame,
+	removeGameWithCheckpoints,
+	updateCheckpointRecord
+} from './checkpointContext.js';
 
 /**
  * @typedef {import('./storageAdapter.js').GameStatus} GameStatus
  * @typedef {import('./storageAdapter.js').LibraryEntry} LibraryEntry
+ * @typedef {import('./storageAdapter.js').Checkpoint} Checkpoint
+ * @typedef {import('./checkpointContext.js').CheckpointInput} CheckpointInput
  */
 
 /** @type {LibraryEntry[]} */
 let entries = $state([]);
+/** @type {Checkpoint[]} */
+let checkpoints = $state([]);
 let initialized = $state(false);
 let loading = $state(false);
+let storageCorrupted = $state(false);
 /** @type {string | null} */
 let storageError = $state(null);
 
@@ -27,23 +40,41 @@ const continuePlaying = $derived(
 );
 
 /**
- * Persist current entries and record any storage error.
+ * Persist current entries and checkpoints unless storage is in a corrupted state.
  * @param {LibraryEntry[]} nextEntries
+ * @param {Checkpoint[]} nextCheckpoints
+ * @returns {Promise<{ ok: boolean, error: string | null }>}
  */
-async function commit(nextEntries) {
+async function commit(nextEntries, nextCheckpoints) {
+	if (storageCorrupted) {
+		const msg =
+			'Storage is in a protected read-only state because existing data could not be parsed.';
+		storageError = msg;
+		return { ok: false, error: msg };
+	}
+
+	const result = await saveLibraryState(nextEntries, nextCheckpoints);
+	if (!result.ok) {
+		storageError = result.error;
+		return result;
+	}
+
 	entries = nextEntries;
-	const result = await saveLibrary(nextEntries);
-	storageError = result.ok ? null : result.error;
+	checkpoints = nextCheckpoints;
+	storageError = null;
+	return { ok: true, error: null };
 }
 
 /**
- * Initialize the library store from localStorage once on the client.
+ * Initialize the library and checkpoint store from localStorage once on the client.
  */
 async function init() {
 	if (initialized || loading) return;
 	loading = true;
-	const result = await loadLibrary();
+	const result = await loadLibraryState();
 	entries = result.entries;
+	checkpoints = result.checkpoints;
+	storageCorrupted = result.corrupted;
 	storageError = result.error;
 	initialized = true;
 	loading = false;
@@ -97,7 +128,7 @@ async function addGame(game, status = 'backlog') {
 					}
 				: e
 		);
-		await commit(updated);
+		await commit(updated, checkpoints);
 		return;
 	}
 
@@ -119,7 +150,7 @@ async function addGame(game, status = 'backlog') {
 		updatedAt: nowIso
 	};
 
-	await commit([newEntry, ...entries]);
+	await commit([newEntry, ...entries], checkpoints);
 }
 
 /**
@@ -133,16 +164,107 @@ async function updateStatus(id, status) {
 	const updated = entries.map((e) =>
 		e.id === id ? { ...e, status, updatedAt: nowIso } : e
 	);
-	await commit(updated);
+	await commit(updated, checkpoints);
 }
 
 /**
  * Remove a game from the library by IGDB ID.
+ * Requires `confirmCascade: true` if the game has associated checkpoints.
  * @param {number} id
+ * @param {{ confirmCascade?: boolean }} [options]
  */
-async function removeGame(id) {
-	const updated = entries.filter((e) => e.id !== id);
-	await commit(updated);
+async function removeGame(id, options = {}) {
+	const result = removeGameWithCheckpoints(entries, checkpoints, id, options);
+	if (!result.ok) {
+		return {
+			ok: false,
+			requiresConfirmation: result.requiresConfirmation,
+			checkpointCount: result.checkpointCount,
+			error: null
+		};
+	}
+
+	const saved = await commit(result.entries, result.checkpoints);
+	return {
+		ok: saved.ok,
+		requiresConfirmation: false,
+		checkpointCount: result.checkpointCount,
+		error: saved.error
+	};
+}
+
+/**
+ * Return checkpoints for a game ordered chronologically (newest createdAt first).
+ * @param {number} gameId
+ * @returns {Checkpoint[]}
+ */
+function getCheckpoints(gameId) {
+	return getCheckpointsForGame(checkpoints, gameId);
+}
+
+/**
+ * Return the latest checkpoint for a game based on createdAt.
+ * @param {number} gameId
+ * @returns {Checkpoint | null}
+ */
+function getLatestCheckpoint(gameId) {
+	return getLatestCheckpointForGame(checkpoints, gameId);
+}
+
+/**
+ * Add a checkpoint for a game in the library without mutating game status.
+ * @param {number} gameId
+ * @param {CheckpointInput} input
+ */
+async function addCheckpoint(gameId, input) {
+	if (!hasGame(gameId)) {
+		return { ok: false, checkpoint: null, error: 'Game must be in your library first.' };
+	}
+
+	const created = createCheckpointRecord(checkpoints, gameId, input);
+	if (!created.ok) {
+		return { ok: false, checkpoint: null, error: created.error };
+	}
+
+	const saved = await commit(entries, created.checkpoints);
+	if (!saved.ok) {
+		return { ok: false, checkpoint: null, error: saved.error };
+	}
+
+	return { ok: true, checkpoint: created.checkpoint, error: null };
+}
+
+/**
+ * Edit an existing checkpoint while preserving its original createdAt.
+ * @param {string} checkpointId
+ * @param {CheckpointInput} input
+ */
+async function updateCheckpoint(checkpointId, input) {
+	const updated = updateCheckpointRecord(checkpoints, checkpointId, input);
+	if (!updated.ok) {
+		return { ok: false, checkpoint: null, error: updated.error };
+	}
+
+	const saved = await commit(entries, updated.checkpoints);
+	if (!saved.ok) {
+		return { ok: false, checkpoint: null, error: saved.error };
+	}
+
+	return { ok: true, checkpoint: updated.checkpoint, error: null };
+}
+
+/**
+ * Delete a checkpoint by ID.
+ * @param {string} checkpointId
+ */
+async function deleteCheckpoint(checkpointId) {
+	const deleted = deleteCheckpointRecord(checkpoints, checkpointId);
+	if (!deleted.ok) {
+		return { ok: false, error: 'Checkpoint not found.' };
+	}
+
+	const saved = await commit(entries, deleted.checkpoints);
+	return { ok: saved.ok, error: saved.error };
 }
 
 function clearError() {
@@ -153,11 +275,17 @@ export const libraryStore = {
 	get entries() {
 		return entries;
 	},
+	get checkpoints() {
+		return checkpoints;
+	},
 	get initialized() {
 		return initialized;
 	},
 	get loading() {
 		return loading;
+	},
+	get storageCorrupted() {
+		return storageCorrupted;
 	},
 	get storageError() {
 		return storageError;
@@ -174,5 +302,10 @@ export const libraryStore = {
 	addGame,
 	updateStatus,
 	removeGame,
+	getCheckpoints,
+	getLatestCheckpoint,
+	addCheckpoint,
+	updateCheckpoint,
+	deleteCheckpoint,
 	clearError
 };
