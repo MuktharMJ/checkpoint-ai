@@ -8,6 +8,7 @@
 		LayoutGrid,
 		Library,
 		Menu,
+		MessageSquare,
 		Moon,
 		Sun,
 		X
@@ -28,6 +29,7 @@
 	const navItems = [
 		{ href: '/dashboard', label: 'Overview', icon: LayoutGrid },
 		{ href: '/library', label: 'Library', icon: Library },
+		{ href: '/companion', label: 'Companion', icon: MessageSquare },
 		{ href: '/discover', label: 'Discover', icon: Compass }
 	];
 
