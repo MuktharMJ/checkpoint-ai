@@ -6,29 +6,36 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.config import Settings, get_settings
+from backend.routers.companion import router as companion_router
 from backend.routers.games import router as games_router
 from backend.services.igdb import IGDBService
+from backend.services.openrouter import OpenRouterService
 
 
 def create_app(
     settings: Settings | None = None,
     igdb_service: IGDBService | None = None,
+    openrouter_service: OpenRouterService | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     resolved_settings = settings or get_settings()
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
-        if igdb_service is not None:
-            application.state.igdb_service = igdb_service
+        owned_igdb = igdb_service is None
+        owned_openrouter = openrouter_service is None
+
+        application.state.igdb_service = igdb_service or IGDBService(resolved_settings)
+        application.state.openrouter_service = openrouter_service or OpenRouterService(
+            resolved_settings
+        )
+        try:
             yield
-        else:
-            service = IGDBService(resolved_settings)
-            application.state.igdb_service = service
-            try:
-                yield
-            finally:
-                await service.close()
+        finally:
+            if owned_igdb:
+                await application.state.igdb_service.close()
+            if owned_openrouter:
+                await application.state.openrouter_service.close()
 
     application = FastAPI(
         title=resolved_settings.app_name,
@@ -54,6 +61,7 @@ def create_app(
         }
 
     application.include_router(games_router)
+    application.include_router(companion_router)
 
     return application
 
