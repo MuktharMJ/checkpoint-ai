@@ -267,6 +267,7 @@ class OpenRouterService:
             "max_tokens": self._settings.openrouter_max_tokens,
             "temperature": 0.4,
             "stream": stream,
+            "usage": {"include": True},
         }
 
     def _headers(self, api_key: str) -> dict[str, str]:
@@ -297,7 +298,11 @@ class OpenRouterService:
             int(details.get("reasoning_tokens") or 0) if isinstance(details, dict) else 0
         )
         total_t = int(raw_usage.get("total_tokens") or (prompt_t + completion_t))
-        cost = _estimate_model_cost(model, prompt_t, completion_t, reasoning_t)
+        raw_cost = raw_usage.get("cost")
+        if isinstance(raw_cost, (int, float)) and raw_cost >= 0:
+            cost = float(raw_cost)
+        else:
+            cost = _estimate_model_cost(model, prompt_t, completion_t, reasoning_t)
         return CompanionUsage(
             prompt_tokens=prompt_t,
             completion_tokens=completion_t,
@@ -311,56 +316,70 @@ class OpenRouterService:
         api_key = self._require_api_key()
         model = self._settings.openrouter_model
         reserved = await self._budget.reserve(self._worst_case_cost(model, request))
-        actual_cost = reserved
+        reconciled = False
 
         try:
-            response = await self._client.post(
-                OPENROUTER_CHAT_URL,
-                headers=self._headers(api_key),
-                json=self._build_payload(request, model, stream=False),
+            try:
+                response = await self._client.post(
+                    OPENROUTER_CHAT_URL,
+                    headers=self._headers(api_key),
+                    json=self._build_payload(request, model, stream=False),
+                )
+            except httpx.TimeoutException as exc:
+                raise CompanionError(504, "OpenRouter request timed out.", code="timeout") from exc
+            except httpx.HTTPError as exc:
+                logger.warning("OpenRouter network error: %s", type(exc).__name__)
+                raise CompanionError(
+                    502, "Failed to reach OpenRouter service.", code="network_error"
+                ) from exc
+
+            if response.status_code == 402:
+                raise CompanionError(402, "OpenRouter credits exhausted.", code="insufficient_credits")
+            if response.status_code == 403:
+                raise CompanionError(403, "OpenRouter key budget limit reached.", code="forbidden")
+            if response.status_code == 429:
+                raise CompanionError(
+                    429, "OpenRouter rate limit exceeded. Please retry shortly.", code="rate_limit"
+                )
+            if response.status_code != 200:
+                logger.warning("OpenRouter returned status %s", response.status_code)
+                raise CompanionError(
+                    502,
+                    f"OpenRouter returned status {response.status_code}.",
+                    code="upstream_error",
+                )
+
+            data = response.json()
+            choices = data.get("choices") or []
+            raw_content = ""
+            if choices and isinstance(choices[0], dict):
+                msg = choices[0].get("message") or {}
+                raw_content = str(msg.get("content") or "")
+
+            usage = self._parse_usage(model, data.get("usage"))
+            await self._budget.reconcile(reserved, usage.estimated_cost_usd)
+            reconciled = True
+
+            if not raw_content.strip():
+                raise CompanionError(
+                    502,
+                    "The model returned an empty response (reasoning tokens may have exhausted max_tokens).",
+                    code="empty_response",
+                )
+
+            validated_content, flagged = validate_strict_response(raw_content, request)
+            return CompanionChatResponse(
+                content=validated_content,
+                model=str(data.get("model") or model),
+                spoiler_mode=request.spoiler_mode,
+                buffered=True,
+                spoiler_check_flagged=flagged,
+                usage=usage,
             )
-        except httpx.TimeoutException as exc:
-            await self._budget.reconcile(reserved, 0.0)
-            raise CompanionError(504, "OpenRouter request timed out.", code="timeout") from exc
-        except httpx.HTTPError as exc:
-            await self._budget.reconcile(reserved, 0.0)
-            logger.warning("OpenRouter network error: %s", type(exc).__name__)
-            raise CompanionError(502, "Failed to reach OpenRouter service.", code="network_error") from exc
-
-        if response.status_code == 402:
-            await self._budget.reconcile(reserved, 0.0)
-            raise CompanionError(402, "OpenRouter credits exhausted.", code="insufficient_credits")
-        if response.status_code == 403:
-            await self._budget.reconcile(reserved, 0.0)
-            raise CompanionError(403, "OpenRouter key budget limit reached.", code="forbidden")
-        if response.status_code == 429:
-            await self._budget.reconcile(reserved, 0.0)
-            raise CompanionError(429, "OpenRouter rate limit exceeded. Please retry shortly.", code="rate_limit")
-        if response.status_code != 200:
-            await self._budget.reconcile(reserved, 0.0)
-            logger.warning("OpenRouter returned status %s", response.status_code)
-            raise CompanionError(502, f"OpenRouter returned status {response.status_code}.", code="upstream_error")
-
-        data = response.json()
-        choices = data.get("choices") or []
-        raw_content = ""
-        if choices and isinstance(choices[0], dict):
-            msg = choices[0].get("message") or {}
-            raw_content = str(msg.get("content") or "")
-
-        usage = self._parse_usage(model, data.get("usage"))
-        actual_cost = usage.estimated_cost_usd
-        await self._budget.reconcile(reserved, actual_cost)
-
-        validated_content, flagged = validate_strict_response(raw_content, request)
-        return CompanionChatResponse(
-            content=validated_content,
-            model=str(data.get("model") or model),
-            spoiler_mode=request.spoiler_mode,
-            buffered=True,
-            spoiler_check_flagged=flagged,
-            usage=usage,
-        )
+        except BaseException:
+            if not reconciled:
+                await self._budget.reconcile(reserved, 0.0)
+            raise
 
     async def chat_stream(self, request: CompanionChatRequest) -> AsyncIterator[str]:
         """Yield SSE events. Strict mode buffers and validates before emitting; Standard mode streams live."""

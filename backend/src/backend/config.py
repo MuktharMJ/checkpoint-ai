@@ -48,7 +48,7 @@ class Settings:
     igdb_detail_cache_ttl_seconds: int
     igdb_timeout_seconds: float
     openrouter_api_key: str = ""
-    openrouter_model: str = "meta-llama/llama-3.3-70b-instruct:free"
+    openrouter_model: str = "openrouter/free"
     openrouter_fallback_model: str = ""
     openrouter_max_tokens: int = 700
     openrouter_eval_budget_usd: float = 2.0
@@ -70,9 +70,7 @@ def get_settings() -> Settings:
         igdb_detail_cache_ttl_seconds=_parse_int("IGDB_DETAIL_CACHE_TTL_SECONDS", 1800),
         igdb_timeout_seconds=_parse_float("IGDB_TIMEOUT_SECONDS", 10.0),
         openrouter_api_key=os.getenv("OPENROUTER_API_KEY", "").strip(),
-        openrouter_model=os.getenv(
-            "OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"
-        ).strip(),
+        openrouter_model=os.getenv("OPENROUTER_MODEL", "openrouter/free").strip(),
         openrouter_fallback_model=os.getenv("OPENROUTER_FALLBACK_MODEL", "").strip(),
         openrouter_max_tokens=_parse_int("OPENROUTER_MAX_TOKENS", 700),
         openrouter_eval_budget_usd=_parse_float("OPENROUTER_EVAL_BUDGET_USD", 2.0),
