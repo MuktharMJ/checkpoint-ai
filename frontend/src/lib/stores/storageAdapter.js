@@ -1,15 +1,20 @@
 /**
- * Versioned, async-compatible persistence adapter for the personal game library
- * and checkpoint history. Backed by localStorage in Sprint 04–05; designed to
- * swap to Supabase in a later sprint.
+ * Versioned, async-compatible persistence adapter for the personal game library,
+ * checkpoint history, and per-game companion conversations.
+ * Backed by localStorage in Sprint 04–06; designed to swap to Supabase later.
  */
 
 export const LIBRARY_STORAGE_KEY_V1 = 'checkpoint_ai_library_v1';
 export const LIBRARY_STORAGE_KEY_V2 = 'checkpoint_ai_library_v2';
+export const LIBRARY_STORAGE_KEY_V3 = 'checkpoint_ai_library_v3';
 export const LIBRARY_SCHEMA_VERSION_V1 = 1;
 export const LIBRARY_SCHEMA_VERSION_V2 = 2;
+export const LIBRARY_SCHEMA_VERSION_V3 = 3;
 
 export const VALID_STATUSES = ['playing', 'completed', 'backlog', 'dropped'];
+export const VALID_SPOILER_MODES = ['strict', 'standard'];
+export const VALID_HINT_LEVELS = ['nudge', 'guided', 'direct'];
+export const MAX_CONVERSATION_MESSAGES = 40;
 
 export const CHECKPOINT_LIMITS = {
 	chapter: 120,
@@ -20,6 +25,8 @@ export const CHECKPOINT_LIMITS = {
 
 /**
  * @typedef {'playing' | 'completed' | 'backlog' | 'dropped'} GameStatus
+ * @typedef {'strict' | 'standard'} SpoilerMode
+ * @typedef {'nudge' | 'guided' | 'direct'} HintLevel
  */
 
 /**
@@ -50,6 +57,35 @@ export const CHECKPOINT_LIMITS = {
  * @property {string | null} note
  * @property {string} createdAt
  * @property {string} updatedAt
+ */
+
+/**
+ * @typedef {Object} CheckpointSnapshot
+ * @property {string} id
+ * @property {string} recordedAt
+ * @property {string | null} chapter
+ * @property {string | null} mission
+ * @property {string | null} location
+ */
+
+/**
+ * @typedef {Object} ConversationMessage
+ * @property {string} id
+ * @property {'user' | 'assistant'} role
+ * @property {string} content
+ * @property {string} createdAt
+ * @property {string | null} model
+ * @property {boolean} incomplete
+ * @property {boolean} spoilerFlagged
+ * @property {CheckpointSnapshot | null} checkpointSnapshot
+ */
+
+/**
+ * @typedef {Object} ConversationThread
+ * @property {number} gameId
+ * @property {SpoilerMode} spoilerMode
+ * @property {HintLevel} hintLevel
+ * @property {ConversationMessage[]} messages
  */
 
 /**
@@ -163,6 +199,46 @@ export function normalizeCheckpoint(raw) {
 }
 
 /**
+ * Validate and normalize a single conversation message.
+ * Rejects any role other than 'user' or 'assistant'.
+ * @param {unknown} raw
+ * @returns {ConversationMessage | null}
+ */
+export function normalizeConversationMessage(raw) {
+	if (!raw || typeof raw !== 'object') return null;
+	const item = /** @type {Record<string, unknown>} */ (raw);
+
+	if (typeof item.id !== 'string' || !item.id.trim()) return null;
+	if (item.role !== 'user' && item.role !== 'assistant') return null;
+	if (typeof item.content !== 'string' || !item.content.trim()) return null;
+
+	let snapshot = null;
+	if (item.checkpointSnapshot && typeof item.checkpointSnapshot === 'object') {
+		const rawSnap = /** @type {Record<string, unknown>} */ (item.checkpointSnapshot);
+		if (typeof rawSnap.id === 'string' && typeof rawSnap.recordedAt === 'string') {
+			snapshot = {
+				id: rawSnap.id,
+				recordedAt: rawSnap.recordedAt,
+				chapter: typeof rawSnap.chapter === 'string' ? rawSnap.chapter : null,
+				mission: typeof rawSnap.mission === 'string' ? rawSnap.mission : null,
+				location: typeof rawSnap.location === 'string' ? rawSnap.location : null
+			};
+		}
+	}
+
+	return {
+		id: item.id.trim(),
+		role: item.role,
+		content: item.content.slice(0, 8000),
+		createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
+		model: typeof item.model === 'string' ? item.model : null,
+		incomplete: Boolean(item.incomplete),
+		spoilerFlagged: Boolean(item.spoilerFlagged),
+		checkpointSnapshot: snapshot
+	};
+}
+
+/**
  * @param {unknown[]} rawItems
  * @returns {LibraryEntry[]}
  */
@@ -191,11 +267,7 @@ function dedupeCheckpoints(rawCheckpoints, validGameIds) {
 	const seenIds = new Set();
 	for (const rawCp of rawCheckpoints) {
 		const normalized = normalizeCheckpoint(rawCp);
-		if (
-			normalized &&
-			validGameIds.has(normalized.gameId) &&
-			!seenIds.has(normalized.id)
-		) {
+		if (normalized && validGameIds.has(normalized.gameId) && !seenIds.has(normalized.id)) {
 			seenIds.add(normalized.id);
 			deduped.push(normalized);
 		}
@@ -204,13 +276,90 @@ function dedupeCheckpoints(rawCheckpoints, validGameIds) {
 }
 
 /**
- * Persist v2 library entries and checkpoints to localStorage.
+ * Normalize and deduplicate per-game conversation threads, dropping orphans.
+ * @param {unknown} rawConversations
+ * @param {Set<number>} validGameIds
+ * @returns {Record<string, ConversationThread>}
+ */
+function dedupeConversations(rawConversations, validGameIds) {
+	/** @type {Record<string, ConversationThread>} */
+	const result = {};
+	if (!rawConversations || typeof rawConversations !== 'object' || Array.isArray(rawConversations)) {
+		return result;
+	}
+
+	const entries = Object.entries(/** @type {Record<string, unknown>} */ (rawConversations));
+	for (const [key, rawThread] of entries) {
+		const gameId = Number(key);
+		if (!Number.isInteger(gameId) || !validGameIds.has(gameId)) continue;
+		if (!rawThread || typeof rawThread !== 'object') continue;
+
+		const threadObj = /** @type {Record<string, unknown>} */ (rawThread);
+		const spoilerMode =
+			typeof threadObj.spoilerMode === 'string' &&
+			VALID_SPOILER_MODES.includes(threadObj.spoilerMode)
+				? /** @type {SpoilerMode} */ (threadObj.spoilerMode)
+				: 'strict';
+		const hintLevel =
+			typeof threadObj.hintLevel === 'string' && VALID_HINT_LEVELS.includes(threadObj.hintLevel)
+				? /** @type {HintLevel} */ (threadObj.hintLevel)
+				: 'nudge';
+
+		const rawMessages = Array.isArray(threadObj.messages) ? threadObj.messages : [];
+		/** @type {ConversationMessage[]} */
+		const messages = [];
+		const seenMsgIds = new Set();
+		for (const rawMsg of rawMessages) {
+			const normalized = normalizeConversationMessage(rawMsg);
+			if (normalized && !seenMsgIds.has(normalized.id)) {
+				seenMsgIds.add(normalized.id);
+				messages.push(normalized);
+			}
+		}
+
+		result[String(gameId)] = {
+			gameId,
+			spoilerMode,
+			hintLevel,
+			messages: messages.slice(-MAX_CONVERSATION_MESSAGES)
+		};
+	}
+
+	return result;
+}
+
+/**
+ * Persist v3 library entries, checkpoints, and conversations to localStorage.
  * @param {LibraryEntry[]} entries
  * @param {Checkpoint[]} checkpoints
- * @param {StorageLike | null} [storage]
+ * @param {Record<string, ConversationThread> | StorageLike | null} [conversationsOrStorage]
+ * @param {StorageLike | null} [maybeStorage]
  * @returns {Promise<{ ok: boolean, error: string | null }>}
  */
-export async function saveLibraryState(entries, checkpoints, storage = getDefaultStorage()) {
+export async function saveLibraryState(
+	entries,
+	checkpoints,
+	conversationsOrStorage = {},
+	maybeStorage = undefined
+) {
+	// Support legacy 3-arg signature: saveLibraryState(entries, checkpoints, storage)
+	let conversations = /** @type {Record<string, ConversationThread>} */ ({});
+	let storage = getDefaultStorage();
+
+	if (
+		conversationsOrStorage &&
+		typeof /** @type {any} */ (conversationsOrStorage).getItem === 'function'
+	) {
+		storage = /** @type {StorageLike} */ (conversationsOrStorage);
+	} else {
+		if (conversationsOrStorage && typeof conversationsOrStorage === 'object') {
+			conversations = /** @type {Record<string, ConversationThread>} */ (conversationsOrStorage);
+		}
+		if (maybeStorage !== undefined) {
+			storage = maybeStorage;
+		}
+	}
+
 	if (!storage) {
 		return { ok: true, error: null };
 	}
@@ -218,13 +367,15 @@ export async function saveLibraryState(entries, checkpoints, storage = getDefaul
 	try {
 		const validGameIds = new Set(entries.map((e) => e.id));
 		const safeCheckpoints = dedupeCheckpoints(checkpoints, validGameIds);
+		const safeConversations = dedupeConversations(conversations, validGameIds);
 
 		const payload = JSON.stringify({
-			version: LIBRARY_SCHEMA_VERSION_V2,
+			version: LIBRARY_SCHEMA_VERSION_V3,
 			items: entries,
-			checkpoints: safeCheckpoints
+			checkpoints: safeCheckpoints,
+			conversations: safeConversations
 		});
-		storage.setItem(LIBRARY_STORAGE_KEY_V2, payload);
+		storage.setItem(LIBRARY_STORAGE_KEY_V3, payload);
 		return { ok: true, error: null };
 	} catch (err) {
 		return {
@@ -238,12 +389,13 @@ export async function saveLibraryState(entries, checkpoints, storage = getDefaul
 }
 
 /**
- * Load v2 state from localStorage, migrating v1 data idempotently while
- * preserving the original v1 payload as a backup. Never overwrites corrupted data.
+ * Load v3 state from localStorage, migrating v2 (or v1) idempotently while
+ * preserving original payloads as backups. Never overwrites corrupted data.
  * @param {StorageLike | null} [storage]
  * @returns {Promise<{
  *   entries: LibraryEntry[],
  *   checkpoints: Checkpoint[],
+ *   conversations: Record<string, ConversationThread>,
  *   migrated: boolean,
  *   corrupted: boolean,
  *   error: string | null
@@ -251,16 +403,24 @@ export async function saveLibraryState(entries, checkpoints, storage = getDefaul
  */
 export async function loadLibraryState(storage = getDefaultStorage()) {
 	if (!storage) {
-		return { entries: [], checkpoints: [], migrated: false, corrupted: false, error: null };
+		return {
+			entries: [],
+			checkpoints: [],
+			conversations: {},
+			migrated: false,
+			corrupted: false,
+			error: null
+		};
 	}
 
-	let rawV2 = null;
+	let rawV3 = null;
 	try {
-		rawV2 = storage.getItem(LIBRARY_STORAGE_KEY_V2);
+		rawV3 = storage.getItem(LIBRARY_STORAGE_KEY_V3);
 	} catch (err) {
 		return {
 			entries: [],
 			checkpoints: [],
+			conversations: {},
 			migrated: false,
 			corrupted: true,
 			error:
@@ -270,43 +430,119 @@ export async function loadLibraryState(storage = getDefaultStorage()) {
 		};
 	}
 
-	if (rawV2 !== null) {
+	if (rawV3 !== null) {
 		try {
-			const parsed = JSON.parse(rawV2);
+			const parsed = JSON.parse(rawV3);
 			if (
 				!parsed ||
 				typeof parsed !== 'object' ||
-				parsed.version !== LIBRARY_SCHEMA_VERSION_V2 ||
+				parsed.version !== LIBRARY_SCHEMA_VERSION_V3 ||
 				!Array.isArray(parsed.items) ||
-				!Array.isArray(parsed.checkpoints)
+				!Array.isArray(parsed.checkpoints) ||
+				!parsed.conversations ||
+				typeof parsed.conversations !== 'object'
 			) {
 				return {
 					entries: [],
 					checkpoints: [],
+					conversations: {},
 					migrated: false,
 					corrupted: true,
 					error:
-						'Stored v2 library data is malformed. Persistence is paused to prevent data loss.'
+						'Stored v3 library data is malformed. Persistence is paused to prevent data loss.'
 				};
 			}
 
 			const entries = dedupeEntries(parsed.items);
 			const validGameIds = new Set(entries.map((e) => e.id));
 			const checkpoints = dedupeCheckpoints(parsed.checkpoints, validGameIds);
-			return { entries, checkpoints, migrated: false, corrupted: false, error: null };
+			const conversations = dedupeConversations(parsed.conversations, validGameIds);
+			return { entries, checkpoints, conversations, migrated: false, corrupted: false, error: null };
 		} catch {
 			return {
 				entries: [],
 				checkpoints: [],
+				conversations: {},
 				migrated: false,
 				corrupted: true,
 				error:
-					'Stored v2 library data could not be parsed. Persistence is paused to prevent data loss.'
+					'Stored v3 library data could not be parsed. Persistence is paused to prevent data loss.'
 			};
 		}
 	}
 
-	// Attempt idempotent migration from v1 (preserving v1 key intact as backup)
+	// Attempt idempotent migration from v2 (preserving v2 key intact as backup)
+	let rawV2 = null;
+	try {
+		rawV2 = storage.getItem(LIBRARY_STORAGE_KEY_V2);
+	} catch (err) {
+		return {
+			entries: [],
+			checkpoints: [],
+			conversations: {},
+			migrated: false,
+			corrupted: true,
+			error:
+				err instanceof Error
+					? `Unable to read legacy v2 library: ${err.message}`
+					: 'Unable to read legacy v2 library from local storage.'
+		};
+	}
+
+	if (rawV2 !== null) {
+		try {
+			const parsedV2 = JSON.parse(rawV2);
+			if (
+				!parsedV2 ||
+				typeof parsedV2 !== 'object' ||
+				parsedV2.version !== LIBRARY_SCHEMA_VERSION_V2 ||
+				!Array.isArray(parsedV2.items) ||
+				!Array.isArray(parsedV2.checkpoints)
+			) {
+				return {
+					entries: [],
+					checkpoints: [],
+					conversations: {},
+					migrated: false,
+					corrupted: true,
+					error:
+						'Legacy v2 library data has an unrecognized format and could not be migrated safely.'
+				};
+			}
+
+			const entries = dedupeEntries(parsedV2.items);
+			const validGameIds = new Set(entries.map((e) => e.id));
+			const checkpoints = dedupeCheckpoints(parsedV2.checkpoints, validGameIds);
+			/** @type {Record<string, ConversationThread>} */
+			const conversations = {};
+			const writeResult = await saveLibraryState(entries, checkpoints, conversations, storage);
+
+			if (!writeResult.ok) {
+				return {
+					entries,
+					checkpoints,
+					conversations,
+					migrated: false,
+					corrupted: false,
+					error: `Migrated in memory, but failed to persist v3 state: ${writeResult.error}`
+				};
+			}
+
+			return { entries, checkpoints, conversations, migrated: true, corrupted: false, error: null };
+		} catch {
+			return {
+				entries: [],
+				checkpoints: [],
+				conversations: {},
+				migrated: false,
+				corrupted: true,
+				error:
+					'Legacy v2 library data could not be parsed and could not be migrated safely.'
+			};
+		}
+	}
+
+	// Fallback: migrate from v1 directly to v3 (preserving v1 key intact as backup)
 	let rawV1 = null;
 	try {
 		rawV1 = storage.getItem(LIBRARY_STORAGE_KEY_V1);
@@ -314,6 +550,7 @@ export async function loadLibraryState(storage = getDefaultStorage()) {
 		return {
 			entries: [],
 			checkpoints: [],
+			conversations: {},
 			migrated: false,
 			corrupted: true,
 			error:
@@ -324,7 +561,14 @@ export async function loadLibraryState(storage = getDefaultStorage()) {
 	}
 
 	if (rawV1 === null) {
-		return { entries: [], checkpoints: [], migrated: false, corrupted: false, error: null };
+		return {
+			entries: [],
+			checkpoints: [],
+			conversations: {},
+			migrated: false,
+			corrupted: false,
+			error: null
+		};
 	}
 
 	try {
@@ -338,6 +582,7 @@ export async function loadLibraryState(storage = getDefaultStorage()) {
 			return {
 				entries: [],
 				checkpoints: [],
+				conversations: {},
 				migrated: false,
 				corrupted: true,
 				error:
@@ -348,23 +593,27 @@ export async function loadLibraryState(storage = getDefaultStorage()) {
 		const entries = dedupeEntries(parsedV1.items);
 		/** @type {Checkpoint[]} */
 		const checkpoints = [];
-		const writeResult = await saveLibraryState(entries, checkpoints, storage);
+		/** @type {Record<string, ConversationThread>} */
+		const conversations = {};
+		const writeResult = await saveLibraryState(entries, checkpoints, conversations, storage);
 
 		if (!writeResult.ok) {
 			return {
 				entries,
 				checkpoints,
+				conversations,
 				migrated: false,
 				corrupted: false,
-				error: `Migrated in memory, but failed to persist v2 state: ${writeResult.error}`
+				error: `Migrated in memory, but failed to persist v3 state: ${writeResult.error}`
 			};
 		}
 
-		return { entries, checkpoints, migrated: true, corrupted: false, error: null };
+		return { entries, checkpoints, conversations, migrated: true, corrupted: false, error: null };
 	} catch {
 		return {
 			entries: [],
 			checkpoints: [],
+			conversations: {},
 			migrated: false,
 			corrupted: true,
 			error:
@@ -383,10 +632,10 @@ export async function loadLibrary(storage = getDefaultStorage()) {
 }
 
 /**
- * Backward-compatible wrapper saving library entries with empty checkpoints.
+ * Backward-compatible wrapper saving library entries with empty checkpoints/conversations.
  * @param {LibraryEntry[]} entries
  * @param {StorageLike | null} [storage]
  */
 export async function saveLibrary(entries, storage = getDefaultStorage()) {
-	return saveLibraryState(entries, [], storage);
+	return saveLibraryState(entries, [], {}, storage);
 }
