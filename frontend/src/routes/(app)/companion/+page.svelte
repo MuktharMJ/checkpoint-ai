@@ -2,10 +2,19 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { AlertTriangle, Compass, Library, MessageSquare } from '@lucide/svelte';
+	import {
+		AlertTriangle,
+		ChevronDown,
+		ChevronUp,
+		Compass,
+		Library,
+		MessageSquare,
+		SlidersHorizontal
+	} from '@lucide/svelte';
 	import { libraryStore } from '#lib/stores/library.svelte.js';
 	import { companionStore } from '#lib/stores/companion.svelte.js';
 	import { resolveCompanionGame } from '#lib/stores/companionSelection.js';
+	import CompanionContextPanel from '#lib/components/companion/CompanionContextPanel.svelte';
 
 	const requestedGameId = $derived(page.url.searchParams.get('gameId'));
 
@@ -14,6 +23,12 @@
 	);
 
 	const selectedGame = $derived(selection.game);
+	const activeThread = $derived(selectedGame ? companionStore.getThread(selectedGame.id) : null);
+	const latestCheckpoint = $derived(
+		selectedGame ? libraryStore.getLatestCheckpoint(selectedGame.id) : null
+	);
+
+	let mobileContextOpen = $state(false);
 
 	onMount(() => {
 		companionStore.refreshStatus();
@@ -108,9 +123,68 @@
 				</a>
 			</div>
 		</section>
-	{:else}
-		<div class="text-sm text-[var(--mute)]">
-			Selected: {selectedGame.name}
+	{:else if activeThread}
+		<!-- Mobile Contextual Controls Toggle -->
+		<div class="lg:hidden space-y-3">
+			<button
+				type="button"
+				aria-expanded={mobileContextOpen}
+				aria-controls="mobile-companion-context"
+				onclick={() => (mobileContextOpen = !mobileContextOpen)}
+				class="w-full flex items-center justify-between gap-3 px-4 py-3 border border-[var(--line)] bg-[var(--surface)] text-left cursor-pointer"
+			>
+				<span class="flex items-center gap-2 text-xs font-mono-meta uppercase tracking-wider text-[var(--ink)]">
+					<SlidersHorizontal class="w-3.5 h-3.5 text-[var(--v)]" />
+					<span>Game & Spoiler Controls</span>
+					<span class="text-[var(--v)]">({activeThread.spoilerMode})</span>
+				</span>
+				{#if mobileContextOpen}
+					<ChevronUp class="w-4 h-4 text-[var(--mute)]" />
+				{:else}
+					<ChevronDown class="w-4 h-4 text-[var(--mute)]" />
+				{/if}
+			</button>
+
+			{#if mobileContextOpen}
+				<div id="mobile-companion-context">
+					<CompanionContextPanel
+						game={selectedGame}
+						games={libraryStore.entries}
+						{latestCheckpoint}
+						thread={activeThread}
+						statusInfo={companionStore.statusInfo}
+						isStreaming={companionStore.isStreaming}
+						onSelectGame={handleSelectGame}
+						onUpdatePreferences={(prefs) => companionStore.setPreferences(selectedGame.id, prefs)}
+						onClearConversation={() =>
+							companionStore.clearConversation(selectedGame.id, { confirm: true })}
+					/>
+				</div>
+			{/if}
+		</div>
+
+		<!-- Focused Conversation Workspace + Desktop Context Side Panel -->
+		<div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
+			<div class="min-w-0">
+				<div class="border border-[var(--line)] bg-[var(--surface)] p-6 text-sm text-[var(--mute)]">
+					Conversation workspace ready for {selectedGame.name}.
+				</div>
+			</div>
+
+			<div class="hidden lg:block">
+				<CompanionContextPanel
+					game={selectedGame}
+					games={libraryStore.entries}
+					{latestCheckpoint}
+					thread={activeThread}
+					statusInfo={companionStore.statusInfo}
+					isStreaming={companionStore.isStreaming}
+					onSelectGame={handleSelectGame}
+					onUpdatePreferences={(prefs) => companionStore.setPreferences(selectedGame.id, prefs)}
+					onClearConversation={() =>
+						companionStore.clearConversation(selectedGame.id, { confirm: true })}
+				/>
+			</div>
 		</div>
 	{/if}
 </div>
