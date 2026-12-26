@@ -214,3 +214,139 @@ def test_upstream_402_maps_cleanly() -> None:
     with TestClient(app) as client:
         resp = client.post("/api/companion/chat", json=_sample_payload(stream=False))
         assert resp.status_code == 402
+
+
+def test_strict_mode_sse_blocks_flagged_spoiler_before_streaming() -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "google/gemma-4-31b-it:free",
+                "choices": [{"message": {"content": "The secret ending reveals who betrayed you."}}],
+                "usage": {"prompt_tokens": 30, "completion_tokens": 12, "total_tokens": 42},
+            },
+        )
+
+    settings = _make_settings(model="google/gemma-4-31b-it:free")
+    service = OpenRouterService(
+        settings=settings,
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    app = create_app(settings=settings, openrouter_service=service)
+
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/companion/chat",
+            json=_sample_payload(spoiler_mode="strict", stream=True),
+        )
+        assert resp.status_code == 200
+        assert "secret ending reveals" not in resp.text
+        assert "held back part of that response" in resp.text
+
+
+def test_reservation_cleaned_up_on_timeout_and_provider_cost_used() -> None:
+    import asyncio
+    from backend.schemas.companion import CompanionChatRequest
+
+    state = {"fail": True}
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        if state["fail"]:
+            raise httpx.ReadTimeout("Timed out")
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": "Explore the southern ruins."}}],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150, "cost": 0.00125},
+            },
+        )
+
+    async def run() -> None:
+        settings = _make_settings(model="google/gemini-2.5-flash", budget_usd=1.0)
+        service = OpenRouterService(
+            settings=settings,
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        )
+        req = CompanionChatRequest(**_sample_payload(stream=False))
+
+        try:
+            await service.chat_buffered(req)
+            assert False, "Expected timeout error"
+        except Exception:
+            pass
+
+        # Reservation must be fully released after failure
+        status_after_fail = await service.get_status()
+        assert status_after_fail.remaining_budget_usd == 1.0
+
+        state["fail"] = False
+        res = await service.chat_buffered(req)
+        assert res.usage.estimated_cost_usd == 0.00125
+        status_after_ok = await service.get_status()
+        assert status_after_ok.spent_usd == 0.00125
+
+    asyncio.run(run())
+
+
+def test_concurrent_requests_enforce_budget_cap() -> None:
+    import asyncio
+    from backend.schemas.companion import CompanionChatRequest
+    from backend.services.openrouter import CompanionError
+
+    async def run() -> None:
+        def handler(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": "Check Stormveil."}}],
+                    "usage": {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.005},
+                },
+            )
+
+        # Budget only allows 1 worst-case reservation (~$0.0038 on gemini-2.5-flash with 700 max_tokens)
+        settings = _make_settings(model="google/gemini-2.5-flash", budget_usd=0.0045)
+        service = OpenRouterService(
+            settings=settings,
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        )
+        req = CompanionChatRequest(**_sample_payload(stream=False))
+        results = await asyncio.gather(
+            service.chat_buffered(req),
+            service.chat_buffered(req),
+            return_exceptions=True,
+        )
+        successes = [r for r in results if not isinstance(r, BaseException)]
+        errors = [r for r in results if isinstance(r, CompanionError)]
+        assert len(successes) == 1
+        assert len(errors) == 1
+        assert errors[0].code == "budget_exceeded"
+
+    asyncio.run(run())
+
+
+def test_empty_content_from_reasoning_exhaustion_returns_502() -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "nvidia/nemotron-3.5-super-vl:free",
+                "choices": [{"message": {"content": ""}}],
+                "usage": {
+                    "prompt_tokens": 400,
+                    "completion_tokens": 700,
+                    "completion_tokens_details": {"reasoning_tokens": 700},
+                },
+            },
+        )
+
+    settings = _make_settings(model="openrouter/free")
+    service = OpenRouterService(
+        settings=settings,
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    app = create_app(settings=settings, openrouter_service=service)
+
+    with TestClient(app) as client:
+        resp = client.post("/api/companion/chat", json=_sample_payload(stream=False))
+        assert resp.status_code == 502
+        assert "empty response" in resp.json()["detail"].lower()
