@@ -1,17 +1,55 @@
 <script>
-	import { ArrowRight, Calendar, Gamepad2 } from '@lucide/svelte';
+	import { ArrowRight, Bookmark, Calendar, Clock, Gamepad2 } from '@lucide/svelte';
+	import { libraryStore } from '#lib/stores/library.svelte.js';
 	import StatusBadge from '#lib/components/app/StatusBadge.svelte';
 
 	/**
 	 * @type {{
 	 *   featured: import('#lib/stores/storageAdapter.js').LibraryEntry,
 	 *   others?: import('#lib/stores/storageAdapter.js').LibraryEntry[],
-	 *   onSelectGame: (game: import('#lib/stores/storageAdapter.js').LibraryEntry) => void
+	 *   onSelectGame: (game: import('#lib/stores/storageAdapter.js').LibraryEntry) => void,
+	 *   onLogCheckpoint?: (game: import('#lib/stores/storageAdapter.js').LibraryEntry) => void
 	 * }}
 	 */
-	let { featured, others = [], onSelectGame } = $props();
+	let { featured, others = [], onSelectGame, onLogCheckpoint } = $props();
 
 	const heroArt = $derived(featured.cover_url_2x || featured.cover_url);
+	const latestCheckpoint = $derived(libraryStore.getLatestCheckpoint(featured.id));
+
+	const dateFormatter = new Intl.DateTimeFormat(undefined, {
+		dateStyle: 'medium',
+		timeStyle: 'short'
+	});
+
+	/**
+	 * @param {string} iso
+	 */
+	function formatTimestamp(iso) {
+		try {
+			return dateFormatter.format(new Date(iso));
+		} catch {
+			return iso;
+		}
+	}
+
+	/**
+	 * Build a concise, ordered save-state location line from available checkpoint fields.
+	 * @param {import('#lib/stores/storageAdapter.js').Checkpoint} cp
+	 */
+	function formatCheckpointLocation(cp) {
+		return [cp.chapter, cp.mission, cp.location].filter(Boolean).join(' · ');
+	}
+
+	/**
+	 * Return a single-line checkpoint summary for secondary active games.
+	 * @param {number} gameId
+	 * @returns {string | null}
+	 */
+	function getSecondaryCheckpointLabel(gameId) {
+		const cp = libraryStore.getLatestCheckpoint(gameId);
+		if (!cp) return null;
+		return cp.chapter || cp.mission || cp.location || cp.note;
+	}
 </script>
 
 <section aria-labelledby="continue-playing-heading" class="space-y-4">
@@ -31,9 +69,9 @@
 		</a>
 	</div>
 
-	<!-- Concept A: Cinematic Featured Hero -->
+	<!-- Concept A: Cinematic Save-Game Hero -->
 	<article
-		class="relative overflow-hidden border border-[var(--line)] bg-[#0c0d10] text-[#ecedf2] min-h-[290px] sm:min-h-[330px] flex items-center"
+		class="relative overflow-hidden border border-[var(--line)] bg-[#0c0d10] text-[#ecedf2] min-h-[300px] sm:min-h-[340px] flex items-center"
 	>
 		{#if heroArt}
 			<img
@@ -64,7 +102,7 @@
 					{/if}
 				</div>
 
-				<div class="space-y-2">
+				<div class="space-y-1.5">
 					<h3 class="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-white leading-tight">
 						{featured.name}
 					</h3>
@@ -84,11 +122,55 @@
 					{/if}
 				</div>
 
+				<!-- Latest Checkpoint Save-State Readout -->
+				<div class="border-l-2 border-[var(--v)] pl-3.5 py-0.5 space-y-1">
+					{#if latestCheckpoint}
+						<div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-meta text-[11px] text-[#9a9eae]">
+							<span class="uppercase tracking-wider text-[#b7c7eb]">Last Checkpoint</span>
+							<span aria-hidden="true">·</span>
+							<span class="inline-flex items-center gap-1">
+								<Clock class="w-3 h-3" />
+								<time datetime={latestCheckpoint.createdAt}>
+									{formatTimestamp(latestCheckpoint.createdAt)}
+								</time>
+							</span>
+						</div>
+
+						{#if formatCheckpointLocation(latestCheckpoint)}
+							<p class="text-sm sm:text-[15px] font-medium text-white leading-snug">
+								{formatCheckpointLocation(latestCheckpoint)}
+							</p>
+						{/if}
+
+						{#if latestCheckpoint.note}
+							<p class="text-xs sm:text-sm text-[#c4c8d4] leading-relaxed line-clamp-2 break-words">
+								{latestCheckpoint.note}
+							</p>
+						{/if}
+					{:else}
+						<p class="font-mono-meta text-[11px] uppercase tracking-wider text-[#9a9eae]">
+							No checkpoint logged yet
+						</p>
+						<p class="text-xs sm:text-sm text-[#b3b8c5]">
+							Record your current chapter, mission, or location so you never lose your place.
+						</p>
+					{/if}
+				</div>
+
 				<div class="pt-1 flex flex-wrap items-center gap-3">
 					<button
 						type="button"
-						onclick={() => onSelectGame(featured)}
+						onclick={() => (onLogCheckpoint ? onLogCheckpoint(featured) : onSelectGame(featured))}
 						class="inline-flex items-center gap-2 px-4 py-2.5 bg-white text-[#0c0d10] hover:bg-[var(--v)] hover:text-white text-xs font-semibold uppercase tracking-wider rounded-sm transition-colors cursor-pointer"
+					>
+						<Bookmark class="w-3.5 h-3.5" />
+						<span>Log Checkpoint</span>
+					</button>
+
+					<button
+						type="button"
+						onclick={() => onSelectGame(featured)}
+						class="inline-flex items-center gap-2 px-4 py-2.5 border border-white/25 text-white hover:border-white/60 text-xs font-semibold uppercase tracking-wider rounded-sm transition-colors cursor-pointer"
 					>
 						<span>View Game</span>
 						<ArrowRight class="w-3.5 h-3.5" />
@@ -151,14 +233,21 @@
 							<h4 class="font-semibold text-sm text-[var(--ink)] truncate group-hover:text-[var(--v)] transition-colors">
 								{game.name}
 							</h4>
-							<div class="flex items-center gap-2 text-xs text-[var(--mute)]">
-								{#if game.release_year}
-									<span class="font-mono-meta text-[11px]">{game.release_year}</span>
-								{/if}
-								{#if game.genres.length > 0}
-									<span class="truncate">{game.genres[0]}</span>
-								{/if}
-							</div>
+							{#if getSecondaryCheckpointLabel(game.id)}
+								<p class="flex items-center gap-1.5 text-xs text-[var(--mute)] truncate">
+									<Bookmark class="w-3 h-3 shrink-0 text-[var(--v)]" />
+									<span class="truncate">{getSecondaryCheckpointLabel(game.id)}</span>
+								</p>
+							{:else}
+								<div class="flex items-center gap-2 text-xs text-[var(--mute)]">
+									{#if game.release_year}
+										<span class="font-mono-meta text-[11px]">{game.release_year}</span>
+									{/if}
+									{#if game.genres.length > 0}
+										<span class="truncate">{game.genres[0]}</span>
+									{/if}
+								</div>
+							{/if}
 						</div>
 					</button>
 				{/each}
