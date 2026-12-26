@@ -4,7 +4,7 @@ import {
 	deleteCheckpointRecord,
 	getCheckpointsForGame,
 	getLatestCheckpointForGame,
-	removeGameWithCheckpoints,
+	removeGameCascade,
 	updateCheckpointRecord
 } from './checkpointContext.js';
 
@@ -12,6 +12,7 @@ import {
  * @typedef {import('./storageAdapter.js').GameStatus} GameStatus
  * @typedef {import('./storageAdapter.js').LibraryEntry} LibraryEntry
  * @typedef {import('./storageAdapter.js').Checkpoint} Checkpoint
+ * @typedef {import('./storageAdapter.js').ConversationThread} ConversationThread
  * @typedef {import('./checkpointContext.js').CheckpointInput} CheckpointInput
  */
 
@@ -19,6 +20,8 @@ import {
 let entries = $state([]);
 /** @type {Checkpoint[]} */
 let checkpoints = $state([]);
+/** @type {Record<string, ConversationThread>} */
+let conversations = $state({});
 let initialized = $state(false);
 let loading = $state(false);
 let storageCorrupted = $state(false);
@@ -40,12 +43,13 @@ const continuePlaying = $derived(
 );
 
 /**
- * Persist current entries and checkpoints unless storage is in a corrupted state.
+ * Persist current entries, checkpoints, and conversations unless storage is corrupted.
  * @param {LibraryEntry[]} nextEntries
  * @param {Checkpoint[]} nextCheckpoints
+ * @param {Record<string, ConversationThread>} [nextConversations]
  * @returns {Promise<{ ok: boolean, error: string | null }>}
  */
-async function commit(nextEntries, nextCheckpoints) {
+async function commit(nextEntries, nextCheckpoints, nextConversations = conversations) {
 	if (storageCorrupted) {
 		const msg =
 			'Storage is in a protected read-only state because existing data could not be parsed.';
@@ -53,7 +57,7 @@ async function commit(nextEntries, nextCheckpoints) {
 		return { ok: false, error: msg };
 	}
 
-	const result = await saveLibraryState(nextEntries, nextCheckpoints);
+	const result = await saveLibraryState(nextEntries, nextCheckpoints, nextConversations);
 	if (!result.ok) {
 		storageError = result.error;
 		return result;
@@ -61,12 +65,37 @@ async function commit(nextEntries, nextCheckpoints) {
 
 	entries = nextEntries;
 	checkpoints = nextCheckpoints;
+	conversations = nextConversations;
 	storageError = null;
 	return { ok: true, error: null };
 }
 
 /**
- * Initialize the library and checkpoint store from localStorage once on the client.
+ * Commit conversation updates without silently discarding in-memory messages on write failure.
+ * @param {Record<string, ConversationThread>} nextConversations
+ * @returns {Promise<{ ok: boolean, error: string | null }>}
+ */
+async function commitConversations(nextConversations) {
+	if (storageCorrupted) {
+		const msg =
+			'Storage is in a protected read-only state because existing data could not be parsed.';
+		storageError = msg;
+		return { ok: false, error: msg };
+	}
+
+	conversations = nextConversations;
+	const result = await saveLibraryState(entries, checkpoints, nextConversations);
+	if (!result.ok) {
+		storageError = result.error;
+		return result;
+	}
+
+	storageError = null;
+	return { ok: true, error: null };
+}
+
+/**
+ * Initialize the library, checkpoint, and conversation store from localStorage once on the client.
  */
 async function init() {
 	if (initialized || loading) return;
@@ -74,6 +103,7 @@ async function init() {
 	const result = await loadLibraryState();
 	entries = result.entries;
 	checkpoints = result.checkpoints;
+	conversations = result.conversations;
 	storageCorrupted = result.corrupted;
 	storageError = result.error;
 	initialized = true;
@@ -174,21 +204,23 @@ async function updateStatus(id, status) {
  * @param {{ confirmCascade?: boolean }} [options]
  */
 async function removeGame(id, options = {}) {
-	const result = removeGameWithCheckpoints(entries, checkpoints, id, options);
+	const result = removeGameCascade(entries, checkpoints, conversations, id, options);
 	if (!result.ok) {
 		return {
 			ok: false,
 			requiresConfirmation: result.requiresConfirmation,
 			checkpointCount: result.checkpointCount,
+			messageCount: result.messageCount,
 			error: null
 		};
 	}
 
-	const saved = await commit(result.entries, result.checkpoints);
+	const saved = await commit(result.entries, result.checkpoints, result.conversations);
 	return {
 		ok: saved.ok,
 		requiresConfirmation: false,
 		checkpointCount: result.checkpointCount,
+		messageCount: result.messageCount,
 		error: saved.error
 	};
 }
@@ -278,6 +310,9 @@ export const libraryStore = {
 	get checkpoints() {
 		return checkpoints;
 	},
+	get conversations() {
+		return conversations;
+	},
 	get initialized() {
 		return initialized;
 	},
@@ -307,5 +342,6 @@ export const libraryStore = {
 	addCheckpoint,
 	updateCheckpoint,
 	deleteCheckpoint,
+	commitConversations,
 	clearError
 };
