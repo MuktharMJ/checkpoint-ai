@@ -1,6 +1,6 @@
 <script>
 	import { fade } from 'svelte/transition';
-	import { Bookmark, Calendar, ExternalLink, Gamepad2, Info, X } from '@lucide/svelte';
+	import { Bookmark, Calendar, ExternalLink, Gamepad2, Info, MessageSquare, X } from '@lucide/svelte';
 	import { libraryStore } from '#lib/stores/library.svelte.js';
 	import LibraryActions from '#lib/components/app/LibraryActions.svelte';
 	import CheckpointForm from '#lib/components/checkpoints/CheckpointForm.svelte';
@@ -169,10 +169,22 @@
 						</div>
 					{/if}
 
-					<div class="space-y-2.5 p-4 border border-[var(--line)] bg-[var(--bg)]">
-						<h3 class="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--mute)]">
-							Personal Library
-						</h3>
+					<div class="space-y-3 p-4 border border-[var(--line)] bg-[var(--bg)]">
+						<div class="flex items-center justify-between gap-3">
+							<h3 class="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--mute)]">
+								Personal Library
+							</h3>
+							{#if inLibrary}
+								<a
+									href={`/companion?gameId=${game.id}`}
+									onclick={onClose}
+									class="inline-flex items-center gap-1.5 font-mono-meta text-[11px] uppercase tracking-wider text-[var(--v)] hover:underline no-underline"
+								>
+									<MessageSquare class="w-3.5 h-3.5" />
+									<span>Ask Companion</span>
+								</a>
+							{/if}
+						</div>
 						<LibraryActions {game} />
 					</div>
 
