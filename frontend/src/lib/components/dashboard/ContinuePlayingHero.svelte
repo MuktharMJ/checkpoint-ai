@@ -1,5 +1,5 @@
 <script>
-	import { ArrowRight, Bookmark, Calendar, Clock, Gamepad2 } from '@lucide/svelte';
+	import { ArrowRight, Bookmark, Calendar, Clock, Gamepad2, MessageSquare } from '@lucide/svelte';
 	import { libraryStore } from '#lib/stores/library.svelte.js';
 	import StatusBadge from '#lib/components/app/StatusBadge.svelte';
 
@@ -166,6 +166,14 @@
 						<Bookmark class="w-3.5 h-3.5" />
 						<span>Log Checkpoint</span>
 					</button>
+
+					<a
+						href={`/companion?gameId=${featured.id}`}
+						class="inline-flex items-center gap-2 px-4 py-2.5 border border-white/25 bg-white/10 text-white hover:bg-[var(--v)] hover:border-[var(--v)] text-xs font-semibold uppercase tracking-wider rounded-sm transition-colors no-underline"
+					>
+						<MessageSquare class="w-3.5 h-3.5" />
+						<span>Ask Companion</span>
+					</a>
 
 					<button
 						type="button"
