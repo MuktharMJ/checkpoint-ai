@@ -14,6 +14,7 @@
 	import { libraryStore } from '#lib/stores/library.svelte.js';
 	import { companionStore } from '#lib/stores/companion.svelte.js';
 	import { resolveCompanionGame } from '#lib/stores/companionSelection.js';
+	import CompanionChat from '#lib/components/companion/CompanionChat.svelte';
 	import CompanionContextPanel from '#lib/components/companion/CompanionContextPanel.svelte';
 
 	const requestedGameId = $derived(page.url.searchParams.get('gameId'));
@@ -166,9 +167,21 @@
 		<!-- Focused Conversation Workspace + Desktop Context Side Panel -->
 		<div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
 			<div class="min-w-0">
-				<div class="border border-[var(--line)] bg-[var(--surface)] p-6 text-sm text-[var(--mute)]">
-					Conversation workspace ready for {selectedGame.name}.
-				</div>
+				<CompanionChat
+					game={selectedGame}
+					{latestCheckpoint}
+					thread={activeThread}
+					isStreaming={companionStore.isStreaming}
+					streamingGameId={companionStore.streamingGameId}
+					streamingContent={companionStore.streamingContent}
+					companionError={companionStore.error}
+					storageError={libraryStore.storageError}
+					statusInfo={companionStore.statusInfo}
+					onSend={(text) => companionStore.sendMessage(selectedGame, text)}
+					onRetry={() => companionStore.retryLast(selectedGame)}
+					onStop={() => companionStore.stopGenerating()}
+					onClearError={() => companionStore.clearError()}
+				/>
 			</div>
 
 			<div class="hidden lg:block">
