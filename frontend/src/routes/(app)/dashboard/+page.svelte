@@ -7,6 +7,7 @@
 
 	/** @type {number | null} */
 	let selectedId = $state(null);
+	let focusCheckpoint = $state(false);
 
 	const activeGames = $derived(libraryStore.continuePlaying);
 	const featuredGame = $derived(activeGames[0] ?? null);
@@ -26,7 +27,21 @@
 	 * @param {import('#lib/stores/storageAdapter.js').LibraryEntry} game
 	 */
 	function openGameDetail(game) {
+		focusCheckpoint = false;
 		selectedId = game.id;
+	}
+
+	/**
+	 * @param {import('#lib/stores/storageAdapter.js').LibraryEntry} game
+	 */
+	function openLogCheckpoint(game) {
+		focusCheckpoint = true;
+		selectedId = game.id;
+	}
+
+	function closeDetail() {
+		selectedId = null;
+		focusCheckpoint = false;
 	}
 </script>
 
@@ -86,6 +101,7 @@
 				featured={featuredGame}
 				others={otherActiveGames}
 				onSelectGame={openGameDetail}
+				onLogCheckpoint={openLogCheckpoint}
 			/>
 		{:else}
 			<section class="border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
@@ -208,5 +224,6 @@
 	game={selectedGame}
 	loading={false}
 	error={null}
-	onClose={() => (selectedId = null)}
+	{focusCheckpoint}
+	onClose={closeDetail}
 />
