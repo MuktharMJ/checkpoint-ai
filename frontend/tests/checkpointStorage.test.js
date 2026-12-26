@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 
 import {
 	CHECKPOINT_LIMITS,
-	LIBRARY_SCHEMA_VERSION_V2,
+	LIBRARY_SCHEMA_VERSION_V3,
 	LIBRARY_STORAGE_KEY_V1,
 	LIBRARY_STORAGE_KEY_V2,
+	LIBRARY_STORAGE_KEY_V3,
 	loadLibraryState,
 	saveLibraryState
 } from '../src/lib/stores/storageAdapter.js';
@@ -78,13 +79,13 @@ test('migrates v1 library to v2 idempotently while preserving v1 backup', async 
 	// Original v1 backup must remain untouched
 	assert.equal(storage.getItem(LIBRARY_STORAGE_KEY_V1), v1Payload);
 
-	// v2 payload must be persisted
-	const rawV2 = storage.getItem(LIBRARY_STORAGE_KEY_V2);
-	assert.ok(rawV2);
-	const parsedV2 = JSON.parse(rawV2);
-	assert.equal(parsedV2.version, LIBRARY_SCHEMA_VERSION_V2);
-	assert.equal(parsedV2.items.length, 1);
-	assert.deepEqual(parsedV2.checkpoints, []);
+	// v3 payload must be persisted
+	const rawV3 = storage.getItem(LIBRARY_STORAGE_KEY_V3);
+	assert.ok(rawV3);
+	const parsedV3 = JSON.parse(rawV3);
+	assert.equal(parsedV3.version, LIBRARY_SCHEMA_VERSION_V3);
+	assert.equal(parsedV3.items.length, 1);
+	assert.deepEqual(parsedV3.checkpoints, []);
 
 	// Second load is idempotent (reads v2 directly)
 	const secondLoad = await loadLibraryState(storage);
@@ -117,7 +118,7 @@ test('reports write failures explicitly without throwing', async () => {
 	);
 	const migrationResult = await loadLibraryState(v1Storage);
 	assert.equal(migrationResult.migrated, false);
-	assert.match(migrationResult.error ?? '', /failed to persist v2 state/i);
+	assert.match(migrationResult.error ?? '', /failed to persist v3 state/i);
 });
 
 test('filters orphaned checkpoints and deduplicates checkpoint IDs on load', async () => {

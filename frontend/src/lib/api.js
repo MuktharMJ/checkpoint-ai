@@ -5,7 +5,7 @@ const DEFAULT_API_BASE_URL = 'http://localhost:8000';
  * @returns {string}
  */
 export function getApiBaseUrl() {
-	const configured = import.meta.env.VITE_API_BASE_URL?.trim();
+	const configured = import.meta.env?.VITE_API_BASE_URL?.trim();
 	return (configured || DEFAULT_API_BASE_URL).replace(/\/+$/, '');
 }
 

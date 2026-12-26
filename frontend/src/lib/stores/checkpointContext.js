@@ -261,6 +261,47 @@ export function removeGameWithCheckpoints(entries, checkpoints, gameId, options 
 }
 
 /**
+ * Remove a game and cascade-delete both its checkpoints and conversation history,
+ * requiring explicit confirmation when either checkpoints or messages exist.
+ * @param {LibraryEntry[]} entries
+ * @param {Checkpoint[]} checkpoints
+ * @param {Record<string, import('./storageAdapter.js').ConversationThread>} conversations
+ * @param {number} gameId
+ * @param {{ confirmCascade?: boolean }} [options]
+ */
+export function removeGameCascade(entries, checkpoints, conversations, gameId, options = {}) {
+	const { confirmCascade = false } = options;
+	const checkpointCount = checkpoints.filter((cp) => cp.gameId === gameId).length;
+	const thread = conversations[String(gameId)];
+	const messageCount = thread?.messages?.length ?? 0;
+
+	if ((checkpointCount > 0 || messageCount > 0) && !confirmCascade) {
+		return {
+			ok: false,
+			requiresConfirmation: true,
+			checkpointCount,
+			messageCount,
+			entries,
+			checkpoints,
+			conversations
+		};
+	}
+
+	const nextConversations = { ...conversations };
+	delete nextConversations[String(gameId)];
+
+	return {
+		ok: true,
+		requiresConfirmation: false,
+		checkpointCount,
+		messageCount,
+		entries: entries.filter((e) => e.id !== gameId),
+		checkpoints: checkpoints.filter((cp) => cp.gameId !== gameId),
+		conversations: nextConversations
+	};
+}
+
+/**
  * Build a structured checkpoint context object for future AI companion prompts.
  * User-entered fields are isolated as untrusted data and never interpreted as instructions.
  * No progression or completion percentages are inferred.
