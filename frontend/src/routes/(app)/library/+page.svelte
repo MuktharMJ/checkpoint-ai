@@ -1,5 +1,5 @@
 <script>
-	import { AlertCircle, Compass, Gamepad2, Library, Plus, Search, X } from '@lucide/svelte';
+	import { AlertCircle, Bookmark, Compass, Gamepad2, Library, Plus, Search, X } from '@lucide/svelte';
 	import { libraryStore } from '#lib/stores/library.svelte.js';
 	import StatusBadge from '#lib/components/app/StatusBadge.svelte';
 	import LibraryActions from '#lib/components/app/LibraryActions.svelte';
@@ -53,6 +53,17 @@
 	const selectedGame = $derived(
 		selectedId !== null ? (libraryStore.getGame(selectedId) ?? null) : null
 	);
+
+	/**
+	 * Format a compact single-line label for a game's latest checkpoint.
+	 * @param {number} gameId
+	 * @returns {string | null}
+	 */
+	function getLatestCheckpointLabel(gameId) {
+		const cp = libraryStore.getLatestCheckpoint(gameId);
+		if (!cp) return null;
+		return cp.chapter || cp.mission || cp.location || cp.note;
+	}
 
 	function clearFilters() {
 		activeStatus = 'all';
@@ -269,6 +280,12 @@
 								<div>
 									<StatusBadge status={entry.status} />
 								</div>
+								{#if getLatestCheckpointLabel(entry.id)}
+									<p class="flex items-center gap-1.5 text-xs text-[var(--mute)] pt-0.5 truncate">
+										<Bookmark class="w-3 h-3 shrink-0 text-[var(--v)]" />
+										<span class="truncate">{getLatestCheckpointLabel(entry.id)}</span>
+									</p>
+								{/if}
 							</div>
 						</button>
 
