@@ -1,20 +1,26 @@
 <script>
 	import { fade } from 'svelte/transition';
-	import { Calendar, ExternalLink, Gamepad2, Info, X } from '@lucide/svelte';
+	import { Bookmark, Calendar, ExternalLink, Gamepad2, Info, X } from '@lucide/svelte';
+	import { libraryStore } from '#lib/stores/library.svelte.js';
 	import LibraryActions from '#lib/components/app/LibraryActions.svelte';
+	import CheckpointForm from '#lib/components/checkpoints/CheckpointForm.svelte';
+	import CheckpointTimeline from '#lib/components/checkpoints/CheckpointTimeline.svelte';
 
 	/**
 	 * @type {{
 	 *   game: import('#lib/api.js').GameDetail | null,
 	 *   loading: boolean,
 	 *   error: string | null,
+	 *   focusCheckpoint?: boolean,
 	 *   onClose: () => void,
 	 *   onRetry?: () => void
 	 * }}
 	 */
-	let { game, loading, error, onClose, onRetry } = $props();
+	let { game, loading, error, focusCheckpoint = false, onClose, onRetry } = $props();
 
 	const isOpen = $derived(Boolean(game || loading || error));
+	const inLibrary = $derived(game ? libraryStore.hasGame(game.id) : false);
+	const gameCheckpoints = $derived(game ? libraryStore.getCheckpoints(game.id) : []);
 	let summaryRevealed = $state(false);
 
 	$effect(() => {
@@ -169,6 +175,42 @@
 						</h3>
 						<LibraryActions {game} />
 					</div>
+
+					<!-- Checkpoints Section -->
+					<section aria-labelledby="drawer-checkpoints-heading" class="space-y-4 pt-2 border-t border-[var(--line)]">
+						<div class="flex items-center justify-between gap-3">
+							<h3
+								id="drawer-checkpoints-heading"
+								class="inline-flex items-center gap-1.5 font-mono-meta text-[11px] uppercase tracking-wider text-[var(--v)]"
+							>
+								<Bookmark class="w-3.5 h-3.5" />
+								<span>Checkpoints</span>
+							</h3>
+							{#if inLibrary && gameCheckpoints.length > 0}
+								<span class="font-mono-meta text-[11px] text-[var(--mute)]">
+									{gameCheckpoints.length} logged
+								</span>
+							{/if}
+						</div>
+
+						{#if libraryStore.storageError}
+							<p role="alert" class="text-xs text-rose-400">
+								{libraryStore.storageError}
+							</p>
+						{/if}
+
+						{#if inLibrary}
+							<CheckpointForm gameId={game.id} autofocus={focusCheckpoint} />
+
+							<div class="pt-2">
+								<CheckpointTimeline gameId={game.id} checkpoints={gameCheckpoints} />
+							</div>
+						{:else}
+							<p class="text-xs text-[var(--mute)]">
+								Add this game to your library to log checkpoints and gameplay notes.
+							</p>
+						{/if}
+					</section>
 
 					<div class="space-y-3">
 						<div class="flex items-center justify-between gap-3">
