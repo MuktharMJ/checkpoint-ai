@@ -1,11 +1,11 @@
 <script>
-	import { onMount } from 'svelte';
-	import { setContext } from 'svelte';
+	import { onMount, setContext } from 'svelte';
+	import { invalidate } from '$app/navigation';
 	import './layout.css';
 	import favicon from '#lib/assets/favicon.svg';
 
-	/** @type {{ children: import('svelte').Snippet }} */
-	let { children } = $props();
+	/** @type {{ data: import('./$types').LayoutData, children: import('svelte').Snippet }} */
+	let { data, children } = $props();
 
 	/** @type {'light' | 'dark'} */
 	let theme = $state('light');
@@ -42,6 +42,26 @@
 	onMount(() => {
 		theme = syncInitialTheme();
 		document.documentElement.dataset.theme = theme;
+
+		const supabase = data.supabase;
+		if (!supabase) return;
+
+		const {
+			data: { subscription }
+		} = supabase.auth.onAuthStateChange((event) => {
+			if (
+				event === 'SIGNED_IN' ||
+				event === 'SIGNED_OUT' ||
+				event === 'TOKEN_REFRESHED' ||
+				event === 'USER_UPDATED'
+			) {
+				invalidate('supabase:auth');
+			}
+		});
+
+		return () => {
+			subscription.unsubscribe();
+		};
 	});
 </script>
 

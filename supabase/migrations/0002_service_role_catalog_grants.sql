@@ -1,0 +1,3 @@
+BEGIN;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.games TO service_role;
+COMMIT;
