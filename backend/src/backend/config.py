@@ -54,6 +54,12 @@ class Settings:
     openrouter_eval_budget_usd: float = 2.0
     openrouter_max_rpm: int = 15
     openrouter_timeout_seconds: float = 30.0
+    supabase_url: str = ""
+    supabase_jwt_audience: str = "authenticated"
+    supabase_jwks_cache_ttl_seconds: int = 300
+    supabase_jwks_timeout_seconds: float = 5.0
+    supabase_service_role_key: str = ""
+    catalog_max_rpm: int = 20
 
 
 def get_settings() -> Settings:
@@ -76,4 +82,10 @@ def get_settings() -> Settings:
         openrouter_eval_budget_usd=_parse_float("OPENROUTER_EVAL_BUDGET_USD", 2.0),
         openrouter_max_rpm=_parse_int("OPENROUTER_MAX_RPM", 15),
         openrouter_timeout_seconds=_parse_float("OPENROUTER_TIMEOUT_SECONDS", 30.0),
+        supabase_url=os.getenv("SUPABASE_URL", "").strip().rstrip("/"),
+        supabase_jwt_audience=os.getenv("SUPABASE_JWT_AUDIENCE", "authenticated").strip() or "authenticated",
+        supabase_jwks_cache_ttl_seconds=_parse_int("SUPABASE_JWKS_CACHE_TTL_SECONDS", 300),
+        supabase_jwks_timeout_seconds=_parse_float("SUPABASE_JWKS_TIMEOUT_SECONDS", 5.0),
+        supabase_service_role_key=os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip(),
+        catalog_max_rpm=_parse_int("CATALOG_MAX_RPM", 20),
     )

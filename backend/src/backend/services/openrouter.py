@@ -1,7 +1,7 @@
 """Server-side OpenRouter AI Companion service with prompt guard, buffered strict validation, and budget accounting."""
 
 import asyncio
-from collections import deque
+from collections import defaultdict, deque
 from collections.abc import AsyncIterator
 import json
 import logging
@@ -168,20 +168,26 @@ class BudgetTracker:
         self._lock = asyncio.Lock()
         self._spent_usd = 0.0
         self._reserved_usd = 0.0
-        self._request_timestamps: deque[float] = deque()
+        self._user_spent_usd: dict[str, float] = defaultdict(float)
+        self._user_reserved_usd: dict[str, float] = defaultdict(float)
+        self._user_timestamps: dict[str, deque[float]] = defaultdict(deque)
 
-    async def snapshot(self) -> tuple[float, float]:
+    async def snapshot(self, user_id: str | None = None) -> tuple[float, float]:
         async with self._lock:
-            remaining = max(0.0, self._budget_usd - self._spent_usd - self._reserved_usd)
-            return round(self._spent_usd, 6), round(remaining, 6)
+            global_remaining = max(0.0, self._budget_usd - self._spent_usd - self._reserved_usd)
+            if user_id:
+                user_spent = self._user_spent_usd[user_id]
+                return round(user_spent, 6), round(global_remaining, 6)
+            return round(self._spent_usd, 6), round(global_remaining, 6)
 
-    async def reserve(self, estimated_max_usd: float) -> float:
+    async def reserve(self, estimated_max_usd: float, user_id: str = "anonymous") -> float:
         async with self._lock:
             now = time.monotonic()
-            while self._request_timestamps and now - self._request_timestamps[0] >= 60.0:
-                self._request_timestamps.popleft()
+            bucket = self._user_timestamps[user_id]
+            while bucket and now - bucket[0] >= 60.0:
+                bucket.popleft()
 
-            if len(self._request_timestamps) >= self._max_rpm:
+            if len(bucket) >= self._max_rpm:
                 raise CompanionError(
                     429,
                     "Companion rate limit reached. Please wait a moment before sending another message.",
@@ -191,18 +197,25 @@ class BudgetTracker:
             if self._spent_usd + self._reserved_usd + estimated_max_usd > self._budget_usd + 1e-9:
                 raise CompanionError(
                     429,
-                    "Local evaluation budget cap reached. Increase OPENROUTER_EVAL_BUDGET_USD or restart after review.",
+                    "Global evaluation budget cap reached. Increase OPENROUTER_EVAL_BUDGET_USD or restart after review.",
                     code="budget_exceeded",
                 )
 
-            self._request_timestamps.append(now)
+            bucket.append(now)
             self._reserved_usd += estimated_max_usd
+            self._user_reserved_usd[user_id] += estimated_max_usd
             return estimated_max_usd
 
-    async def reconcile(self, reserved_usd: float, actual_usd: float) -> None:
+    async def reconcile(
+        self, reserved_usd: float, actual_usd: float, user_id: str = "anonymous"
+    ) -> None:
         async with self._lock:
             self._reserved_usd = max(0.0, self._reserved_usd - reserved_usd)
             self._spent_usd += max(0.0, actual_usd)
+            self._user_reserved_usd[user_id] = max(
+                0.0, self._user_reserved_usd[user_id] - reserved_usd
+            )
+            self._user_spent_usd[user_id] += max(0.0, actual_usd)
 
 
 def _format_sse(event: str, payload: dict[str, Any]) -> str:
@@ -238,8 +251,8 @@ class OpenRouterService:
             )
         return self._settings.openrouter_api_key
 
-    async def get_status(self) -> CompanionStatusResponse:
-        spent, remaining = await self._budget.snapshot()
+    async def get_status(self, user_id: str | None = None) -> CompanionStatusResponse:
+        spent, remaining = await self._budget.snapshot(user_id=user_id)
         return CompanionStatusResponse(
             enabled=bool(self._settings.openrouter_api_key),
             model=self._settings.openrouter_model,
@@ -311,11 +324,13 @@ class OpenRouterService:
             estimated_cost_usd=round(cost, 6),
         )
 
-    async def chat_buffered(self, request: CompanionChatRequest) -> CompanionChatResponse:
+    async def chat_buffered(
+        self, request: CompanionChatRequest, user_id: str = "anonymous"
+    ) -> CompanionChatResponse:
         """Execute a non-streamed OpenRouter call with strict spoiler validation."""
         api_key = self._require_api_key()
         model = self._settings.openrouter_model
-        reserved = await self._budget.reserve(self._worst_case_cost(model, request))
+        reserved = await self._budget.reserve(self._worst_case_cost(model, request), user_id=user_id)
         reconciled = False
 
         try:
@@ -357,7 +372,7 @@ class OpenRouterService:
                 raw_content = str(msg.get("content") or "")
 
             usage = self._parse_usage(model, data.get("usage"))
-            await self._budget.reconcile(reserved, usage.estimated_cost_usd)
+            await self._budget.reconcile(reserved, usage.estimated_cost_usd, user_id=user_id)
             reconciled = True
 
             if not raw_content.strip():
@@ -378,13 +393,15 @@ class OpenRouterService:
             )
         except BaseException:
             if not reconciled:
-                await self._budget.reconcile(reserved, 0.0)
+                await self._budget.reconcile(reserved, 0.0, user_id=user_id)
             raise
 
-    async def chat_stream(self, request: CompanionChatRequest) -> AsyncIterator[str]:
+    async def chat_stream(
+        self, request: CompanionChatRequest, user_id: str = "anonymous"
+    ) -> AsyncIterator[str]:
         """Yield SSE events. Strict mode buffers and validates before emitting; Standard mode streams live."""
         if request.spoiler_mode == "strict":
-            result = await self.chat_buffered(request)
+            result = await self.chat_buffered(request, user_id=user_id)
             yield _format_sse("delta", {"content": result.content, "spoiler_check_flagged": result.spoiler_check_flagged})
             yield _format_sse("usage", result.usage.model_dump())
             yield _format_sse("done", {"finish_reason": "stop", "model": result.model, "buffered": True})
@@ -392,7 +409,7 @@ class OpenRouterService:
 
         api_key = self._require_api_key()
         model = self._settings.openrouter_model
-        reserved = await self._budget.reserve(self._worst_case_cost(model, request))
+        reserved = await self._budget.reserve(self._worst_case_cost(model, request), user_id=user_id)
         actual_cost: float | None = None
         emitted_chars = 0
 
@@ -404,15 +421,15 @@ class OpenRouterService:
                 json=self._build_payload(request, model, stream=True),
             ) as response:
                 if response.status_code == 402:
-                    await self._budget.reconcile(reserved, 0.0)
+                    await self._budget.reconcile(reserved, 0.0, user_id=user_id)
                     yield _format_sse("error", {"detail": "OpenRouter credits exhausted.", "code": "insufficient_credits"})
                     return
                 if response.status_code == 429:
-                    await self._budget.reconcile(reserved, 0.0)
+                    await self._budget.reconcile(reserved, 0.0, user_id=user_id)
                     yield _format_sse("error", {"detail": "OpenRouter rate limit exceeded.", "code": "rate_limit"})
                     return
                 if response.status_code != 200:
-                    await self._budget.reconcile(reserved, 0.0)
+                    await self._budget.reconcile(reserved, 0.0, user_id=user_id)
                     yield _format_sse("error", {"detail": f"OpenRouter returned status {response.status_code}.", "code": "upstream_error"})
                     return
 
@@ -448,15 +465,15 @@ class OpenRouterService:
                 # Fallback estimate if provider omitted usage block
                 approx_out = max(1, emitted_chars // 3)
                 actual_cost = _estimate_model_cost(model, 500, approx_out, 0)
-            await self._budget.reconcile(reserved, actual_cost)
+            await self._budget.reconcile(reserved, actual_cost, user_id=user_id)
             yield _format_sse("done", {"finish_reason": "stop", "model": model, "buffered": False})
         except asyncio.CancelledError:
             # Account conservatively for partial interrupted streams
             partial_cost = _estimate_model_cost(model, 500, max(1, emitted_chars // 3), 0)
-            await self._budget.reconcile(reserved, partial_cost)
+            await self._budget.reconcile(reserved, partial_cost, user_id=user_id)
             raise
         except httpx.HTTPError as exc:
             logger.warning("OpenRouter stream error: %s", type(exc).__name__)
             partial_cost = _estimate_model_cost(model, 500, max(0, emitted_chars // 3), 0)
-            await self._budget.reconcile(reserved, partial_cost)
+            await self._budget.reconcile(reserved, partial_cost, user_id=user_id)
             yield _format_sse("error", {"detail": "Connection to OpenRouter was interrupted.", "code": "stream_interrupted"})
