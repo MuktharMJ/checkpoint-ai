@@ -1,4 +1,4 @@
-import { getApiBaseUrl } from '#lib/api.js';
+import { authorizedFetch, getApiBaseUrl } from '#lib/api.js';
 
 /**
  * @typedef {Object} SseEvent
@@ -54,7 +54,7 @@ export function parseSseChunk(buffer, chunk) {
  * @param {typeof fetch} [fetchFn]
  */
 export async function fetchCompanionStatus(fetchFn = fetch) {
-	const response = await fetchFn(`${getApiBaseUrl()}/api/companion/status`);
+	const response = await authorizedFetch(`${getApiBaseUrl()}/api/companion/status`, {}, fetchFn);
 	if (!response.ok) {
 		throw new Error(`Companion status failed (HTTP ${response.status})`);
 	}
@@ -78,12 +78,16 @@ export async function fetchCompanionStatus(fetchFn = fetch) {
 export async function sendCompanionChat(payload, options = {}) {
 	const { signal, fetchFn = fetch, onDelta, onUsage, onDone, onError } = options;
 
-	const response = await fetchFn(`${getApiBaseUrl()}/api/companion/chat`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify(payload),
-		signal
-	});
+	const response = await authorizedFetch(
+		`${getApiBaseUrl()}/api/companion/chat`,
+		{
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(payload),
+			signal
+		},
+		fetchFn
+	);
 
 	if (!response.ok) {
 		let detail = `Companion request failed (HTTP ${response.status})`;

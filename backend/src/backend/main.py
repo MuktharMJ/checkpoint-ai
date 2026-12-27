@@ -5,17 +5,21 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend.auth import SupabaseJWTVerifier
 from backend.config import Settings, get_settings
 from backend.routers.companion import router as companion_router
 from backend.routers.games import router as games_router
 from backend.services.igdb import IGDBService
 from backend.services.openrouter import OpenRouterService
+from backend.services.supabase_catalog import SupabaseCatalogService
 
 
 def create_app(
     settings: Settings | None = None,
     igdb_service: IGDBService | None = None,
     openrouter_service: OpenRouterService | None = None,
+    jwt_verifier: SupabaseJWTVerifier | None = None,
+    catalog_service: SupabaseCatalogService | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     resolved_settings = settings or get_settings()
@@ -24,9 +28,15 @@ def create_app(
     async def lifespan(application: FastAPI):
         owned_igdb = igdb_service is None
         owned_openrouter = openrouter_service is None
+        owned_verifier = jwt_verifier is None
+        owned_catalog = catalog_service is None
 
         application.state.igdb_service = igdb_service or IGDBService(resolved_settings)
         application.state.openrouter_service = openrouter_service or OpenRouterService(
+            resolved_settings
+        )
+        application.state.jwt_verifier = jwt_verifier or SupabaseJWTVerifier(resolved_settings)
+        application.state.catalog_service = catalog_service or SupabaseCatalogService(
             resolved_settings
         )
         try:
@@ -36,6 +46,10 @@ def create_app(
                 await application.state.igdb_service.close()
             if owned_openrouter:
                 await application.state.openrouter_service.close()
+            if owned_verifier:
+                await application.state.jwt_verifier.close()
+            if owned_catalog:
+                await application.state.catalog_service.close()
 
     application = FastAPI(
         title=resolved_settings.app_name,
@@ -47,8 +61,8 @@ def create_app(
         CORSMiddleware,
         allow_origins=resolved_settings.cors_origins,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
     )
 
     @application.get("/health", tags=["system"])

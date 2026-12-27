@@ -30,6 +30,13 @@ let lastUsage = $state(null);
 let activeRequestSeq = 0;
 /** @type {AbortController | null} */
 let activeController = null;
+/** @type {Map<number, number>} */
+const clearEpochs = new Map();
+
+/** @param {string} prefix */
+function makeOpId(prefix) {
+	return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
 
 /**
  * Fetch non-secret companion configuration/budget status.
@@ -57,7 +64,17 @@ function getThread(gameId) {
  */
 async function setPreferences(gameId, prefs) {
 	const next = setThreadPreferences(libraryStore.conversations, gameId, prefs);
-	return libraryStore.commitConversations(next);
+	const updatedThread = getThreadForGame(next, gameId);
+	return libraryStore.commitConversations(next, [
+		{
+			opId: makeOpId('conv_prefs'),
+			type: 'upsert_conversation_prefs',
+			igdbId: gameId,
+			spoilerMode: updatedThread.spoilerMode,
+			hintLevel: updatedThread.hintLevel,
+			createdAt: new Date().toISOString()
+		}
+	]);
 }
 
 /**
@@ -77,7 +94,15 @@ async function clearConversation(gameId, options = {}) {
 			error: null
 		};
 	}
-	const saved = await libraryStore.commitConversations(result.conversations);
+	clearEpochs.set(gameId, (clearEpochs.get(gameId) ?? 0) + 1);
+	const saved = await libraryStore.commitConversations(result.conversations, [
+		{
+			opId: makeOpId('clear_conv'),
+			type: 'clear_conversation',
+			igdbId: gameId,
+			createdAt: new Date().toISOString()
+		}
+	]);
 	return {
 		ok: saved.ok,
 		requiresConfirmation: false,
@@ -107,6 +132,7 @@ async function dispatchTurn(game, thread, snapshot) {
 	activeController?.abort();
 	activeController = new AbortController();
 	const seq = ++activeRequestSeq;
+	const turnClearEpoch = clearEpochs.get(game.id) ?? 0;
 
 	isStreaming = true;
 	streamingGameId = game.id;
@@ -131,6 +157,7 @@ async function dispatchTurn(game, thread, snapshot) {
 		});
 
 		if (seq !== activeRequestSeq) return;
+		if ((clearEpochs.get(game.id) ?? 0) !== turnClearEpoch) return;
 
 		if (result.content.trim()) {
 			const appended = appendMessageToThread(libraryStore.conversations, game.id, {
@@ -141,7 +168,17 @@ async function dispatchTurn(game, thread, snapshot) {
 				spoilerFlagged: Boolean(result.spoilerFlagged),
 				checkpointSnapshot: snapshot
 			});
-			await libraryStore.commitConversations(appended.conversations);
+			await libraryStore.commitConversations(appended.conversations, [
+				{
+					opId: makeOpId('msg'),
+					type: 'append_message',
+					igdbId: game.id,
+					spoilerMode: thread.spoilerMode,
+					hintLevel: thread.hintLevel,
+					message: appended.message,
+					createdAt: new Date().toISOString()
+				}
+			]);
 		}
 
 		if (result.error) {
@@ -180,9 +217,19 @@ async function sendMessage(game, rawContent) {
 		content: trimmed,
 		checkpointSnapshot: snapshot
 	});
-	await libraryStore.commitConversations(appended.conversations);
-
 	const thread = getThreadForGame(appended.conversations, game.id);
+	await libraryStore.commitConversations(appended.conversations, [
+		{
+			opId: makeOpId('msg'),
+			type: 'append_message',
+			igdbId: game.id,
+			spoilerMode: thread.spoilerMode,
+			hintLevel: thread.hintLevel,
+			message: appended.message,
+			createdAt: new Date().toISOString()
+		}
+	]);
+
 	await dispatchTurn(game, thread, snapshot);
 	return { ok: true, error: companionError };
 }

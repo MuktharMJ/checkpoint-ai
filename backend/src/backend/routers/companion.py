@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from backend.auth import AuthenticatedUser, get_current_user
 from backend.schemas.companion import (
     CompanionChatRequest,
     CompanionChatResponse,
@@ -20,25 +21,27 @@ def get_openrouter_service(request: Request) -> OpenRouterService:
 
 @router.get("/status", response_model=CompanionStatusResponse)
 async def companion_status(
+    current_user: AuthenticatedUser = Depends(get_current_user),
     openrouter: OpenRouterService = Depends(get_openrouter_service),
 ) -> CompanionStatusResponse:
-    """Return non-secret companion configuration and evaluation budget status."""
-    return await openrouter.get_status()
+    """Return non-secret companion configuration and user/global budget status."""
+    return await openrouter.get_status(user_id=current_user.user_id)
 
 
 @router.post("/chat", response_model=CompanionChatResponse)
 async def companion_chat(
     payload: CompanionChatRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
     openrouter: OpenRouterService = Depends(get_openrouter_service),
 ):
     """Handle spoiler-aware companion chat (buffered in strict mode, SSE-capable)."""
     try:
         if not payload.stream:
-            return await openrouter.chat_buffered(payload)
+            return await openrouter.chat_buffered(payload, user_id=current_user.user_id)
 
         if payload.spoiler_mode == "strict":
             # Validate credentials/budget before opening the SSE response
-            result = await openrouter.chat_buffered(payload)
+            result = await openrouter.chat_buffered(payload, user_id=current_user.user_id)
 
             async def _strict_sse():
                 import json
@@ -54,7 +57,7 @@ async def companion_chat(
             )
 
         return StreamingResponse(
-            openrouter.chat_stream(payload),
+            openrouter.chat_stream(payload, user_id=current_user.user_id),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
