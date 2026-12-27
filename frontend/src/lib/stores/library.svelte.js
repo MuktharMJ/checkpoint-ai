@@ -22,6 +22,8 @@ let entries = $state([]);
 let checkpoints = $state([]);
 /** @type {Record<string, ConversationThread>} */
 let conversations = $state({});
+/** @type {string | null} */
+let activeUserId = $state(null);
 let initialized = $state(false);
 let loading = $state(false);
 let storageCorrupted = $state(false);
@@ -57,7 +59,13 @@ async function commit(nextEntries, nextCheckpoints, nextConversations = conversa
 		return { ok: false, error: msg };
 	}
 
-	const result = await saveLibraryState(nextEntries, nextCheckpoints, nextConversations);
+	const result = await saveLibraryState(
+		nextEntries,
+		nextCheckpoints,
+		nextConversations,
+		undefined,
+		activeUserId
+	);
 	if (!result.ok) {
 		storageError = result.error;
 		return result;
@@ -84,7 +92,7 @@ async function commitConversations(nextConversations) {
 	}
 
 	conversations = nextConversations;
-	const result = await saveLibraryState(entries, checkpoints, nextConversations);
+	const result = await saveLibraryState(entries, checkpoints, nextConversations, undefined, activeUserId);
 	if (!result.ok) {
 		storageError = result.error;
 		return result;
@@ -95,12 +103,37 @@ async function commitConversations(nextConversations) {
 }
 
 /**
- * Initialize the library, checkpoint, and conversation store from localStorage once on the client.
+ * Reset in-memory library, checkpoint, and conversation state (used on logout or account switch).
  */
-async function init() {
-	if (initialized || loading) return;
+function resetSessionState() {
+	entries = [];
+	checkpoints = [];
+	conversations = {};
+	activeUserId = null;
+	initialized = false;
+	storageCorrupted = false;
+	storageError = null;
+}
+
+/**
+ * Initialize the library, checkpoint, and conversation store for a specific authenticated user
+ * (or guest when null), resetting in-memory state if the account changed.
+ * @param {string | null} [userId]
+ */
+async function init(userId = null) {
+	const normalizedUserId =
+		typeof userId === 'string' && userId.trim() ? userId.trim() : null;
+
+	if (initialized && normalizedUserId === activeUserId) return;
+	if (loading) return;
+
+	if (normalizedUserId !== activeUserId) {
+		resetSessionState();
+	}
+
 	loading = true;
-	const result = await loadLibraryState();
+	activeUserId = normalizedUserId;
+	const result = await loadLibraryState(undefined, normalizedUserId);
 	entries = result.entries;
 	checkpoints = result.checkpoints;
 	conversations = result.conversations;
@@ -332,6 +365,7 @@ export const libraryStore = {
 		return continuePlaying;
 	},
 	init,
+	resetSessionState,
 	hasGame,
 	getGame,
 	addGame,
