@@ -1,15 +1,21 @@
 import { createServerClient } from '@supabase/ssr';
-import { env } from '$env/dynamic/public';
 import { resolveSupabasePublicConfig } from './config.js';
 
 /**
  * Create a request-scoped SvelteKit server Supabase client backed by HTTP cookies.
  * Returns null when public Supabase env variables are not configured.
  *
- * @param {import('@sveltejs/kit').RequestEvent} event
+ * @param {any} event
  */
 export function createSupabaseServerClient(event) {
-	const config = resolveSupabasePublicConfig(env);
+	const nodeEnv = /** @type {any} */ (globalThis).process?.env ?? {};
+	const envSource = {
+		...nodeEnv,
+		...(import.meta.env ?? {})
+	};
+	const config = resolveSupabasePublicConfig(
+		/** @type {Record<string, string | undefined>} */ (envSource)
+	);
 	if (!config.configured) return null;
 
 	return createServerClient(config.url, config.publishableKey, {
