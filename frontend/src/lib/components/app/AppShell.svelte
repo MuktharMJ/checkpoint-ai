@@ -1,30 +1,57 @@
 <script>
-	import { getContext, onMount } from 'svelte';
+	import { getContext } from 'svelte';
 	import { page } from '$app/state';
 	import { fade } from 'svelte/transition';
 	import {
 		ArrowLeft,
+		ChevronUp,
 		Compass,
 		LayoutGrid,
 		Library,
+		LogOut,
 		Menu,
 		MessageSquare,
 		Moon,
 		Sun,
 		X
 	} from '@lucide/svelte';
+	import { formatAccountDisplay } from '#lib/auth/redirects.js';
 	import { libraryStore } from '#lib/stores/library.svelte.js';
+	import { companionStore } from '#lib/stores/companion.svelte.js';
 
-	/** @type {{ children: import('svelte').Snippet }} */
-	let { children } = $props();
+	/**
+	 * @type {{
+	 *   user?: App.VerifiedUserSummary | null,
+	 *   profile?: { displayName?: string | null, avatarUrl?: string | null } | null,
+	 *   children: import('svelte').Snippet
+	 * }}
+	 */
+	let { user = null, profile = null, children } = $props();
 
 	const theme = getContext('theme');
 
 	let mobileMenuOpen = $state(false);
+	let accountMenuOpen = $state(false);
 
-	onMount(() => {
-		libraryStore.init();
+	const account = $derived(
+		formatAccountDisplay({
+			email: user?.email ?? null,
+			displayName: profile?.displayName ?? null,
+			avatarUrl: profile?.avatarUrl ?? user?.user_metadata?.avatar_url ?? null,
+			fullName: user?.user_metadata?.full_name ?? null
+		})
+	);
+
+	$effect(() => {
+		const uid = user?.id ?? null;
+		companionStore.resetSessionState();
+		libraryStore.init(uid);
 	});
+
+	function handleLogoutSubmit() {
+		companionStore.resetSessionState();
+		libraryStore.resetSessionState();
+	}
 
 	const navItems = [
 		{ href: '/dashboard', label: 'Overview', icon: LayoutGrid },
@@ -59,8 +86,9 @@
 	 * @param {KeyboardEvent} event
 	 */
 	function handleWindowKeydown(event) {
-		if (event.key === 'Escape' && mobileMenuOpen) {
-			closeMenu();
+		if (event.key === 'Escape') {
+			if (mobileMenuOpen) closeMenu();
+			if (accountMenuOpen) accountMenuOpen = false;
 		}
 	}
 </script>
@@ -105,7 +133,67 @@
 			</nav>
 		</div>
 
-		<div class="p-4 border-t border-[var(--line)] space-y-1.5">
+		<div class="p-4 border-t border-[var(--line)] space-y-2">
+			{#if user}
+				<div class="relative">
+					<button
+						type="button"
+						onclick={() => (accountMenuOpen = !accountMenuOpen)}
+						aria-expanded={accountMenuOpen}
+						aria-haspopup="menu"
+						class="w-full flex items-center gap-2.5 px-2 py-2 rounded text-left hover:bg-[var(--surface-elevated)] transition-colors cursor-pointer"
+					>
+						{#if account.avatarUrl}
+							<img
+								src={account.avatarUrl}
+								alt={`${account.name} avatar`}
+								referrerpolicy="no-referrer"
+								class="w-7 h-7 rounded-full object-cover border border-[var(--line)] shrink-0"
+							/>
+						{:else}
+							<span
+								class="w-7 h-7 rounded-full bg-[var(--v-soft)] text-[var(--v)] border border-[var(--line)] flex items-center justify-center font-mono-meta text-[11px] font-semibold shrink-0"
+							>
+								{account.initials}
+							</span>
+						{/if}
+						<span class="min-w-0 flex-1">
+							<span class="block text-xs font-medium text-[var(--ink)] truncate">
+								{account.name}
+							</span>
+							{#if account.email}
+								<span class="block text-[10px] text-[var(--mute)] truncate">
+									{account.email}
+								</span>
+							{/if}
+						</span>
+						<ChevronUp
+							class="w-3.5 h-3.5 text-[var(--mute)] shrink-0 transition-transform {accountMenuOpen
+								? 'rotate-180'
+								: ''}"
+						/>
+					</button>
+
+					{#if accountMenuOpen}
+						<div
+							role="menu"
+							class="mt-1 p-1 border border-[var(--line)] bg-[var(--bg)] space-y-1"
+						>
+							<form method="POST" action="/logout" onsubmit={handleLogoutSubmit}>
+								<button
+									type="submit"
+									role="menuitem"
+									class="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium text-[var(--mute)] hover:text-rose-500 hover:bg-[var(--surface-elevated)] rounded transition-colors cursor-pointer"
+								>
+									<LogOut class="w-3.5 h-3.5" />
+									<span>Sign out</span>
+								</button>
+							</form>
+						</div>
+					{/if}
+				</div>
+			{/if}
+
 			<button
 				type="button"
 				onclick={theme.toggle}
@@ -216,7 +304,40 @@
 					</div>
 				</div>
 
-				<div class="pt-4 border-t border-[var(--line)]">
+				<div class="pt-4 border-t border-[var(--line)] space-y-2">
+					{#if user}
+						<div class="flex items-center gap-2.5 px-2.5 py-1.5">
+							{#if account.avatarUrl}
+								<img
+									src={account.avatarUrl}
+									alt={`${account.name} avatar`}
+									referrerpolicy="no-referrer"
+									class="w-7 h-7 rounded-full object-cover border border-[var(--line)] shrink-0"
+								/>
+							{:else}
+								<span
+									class="w-7 h-7 rounded-full bg-[var(--v-soft)] text-[var(--v)] border border-[var(--line)] flex items-center justify-center font-mono-meta text-[11px] font-semibold shrink-0"
+								>
+									{account.initials}
+								</span>
+							{/if}
+							<div class="min-w-0 flex-1">
+								<p class="text-xs font-medium text-[var(--ink)] truncate m-0">{account.name}</p>
+								{#if account.email}
+									<p class="text-[10px] text-[var(--mute)] truncate m-0">{account.email}</p>
+								{/if}
+							</div>
+						</div>
+						<form method="POST" action="/logout" onsubmit={handleLogoutSubmit}>
+							<button
+								type="submit"
+								class="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-[var(--mute)] hover:text-rose-500 rounded cursor-pointer"
+							>
+								<LogOut class="w-3.5 h-3.5" />
+								<span>Sign out</span>
+							</button>
+						</form>
+					{/if}
 					<a
 						href="/"
 						onclick={closeMenu}
