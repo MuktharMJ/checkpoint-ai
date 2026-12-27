@@ -217,6 +217,12 @@ function clearError() {
 	companionError = null;
 }
 
+function resetSessionState() {
+	stopGenerating();
+	companionError = null;
+	lastUsage = null;
+}
+
 export const companionStore = {
 	get isStreaming() {
 		return isStreaming;
@@ -243,5 +249,6 @@ export const companionStore = {
 	sendMessage,
 	retryLast,
 	stopGenerating,
+	resetSessionState,
 	clearError
 };

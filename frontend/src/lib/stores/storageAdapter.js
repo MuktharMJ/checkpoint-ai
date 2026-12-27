@@ -7,6 +7,19 @@
 export const LIBRARY_STORAGE_KEY_V1 = 'checkpoint_ai_library_v1';
 export const LIBRARY_STORAGE_KEY_V2 = 'checkpoint_ai_library_v2';
 export const LIBRARY_STORAGE_KEY_V3 = 'checkpoint_ai_library_v3';
+
+/**
+ * Resolve the storage key for the current user, isolating authenticated accounts
+ * from guest/legacy data and from other authenticated users on the same browser.
+ * @param {string | null | undefined} [userId]
+ * @returns {string}
+ */
+export function getScopedLibraryStorageKey(userId) {
+	if (typeof userId === 'string' && userId.trim()) {
+		return `${LIBRARY_STORAGE_KEY_V3}:user:${userId.trim()}`;
+	}
+	return LIBRARY_STORAGE_KEY_V3;
+}
 export const LIBRARY_SCHEMA_VERSION_V1 = 1;
 export const LIBRARY_SCHEMA_VERSION_V2 = 2;
 export const LIBRARY_SCHEMA_VERSION_V3 = 3;
@@ -334,13 +347,15 @@ function dedupeConversations(rawConversations, validGameIds) {
  * @param {Checkpoint[]} checkpoints
  * @param {Record<string, ConversationThread> | StorageLike | null} [conversationsOrStorage]
  * @param {StorageLike | null} [maybeStorage]
+ * @param {string | null} [userId]
  * @returns {Promise<{ ok: boolean, error: string | null }>}
  */
 export async function saveLibraryState(
 	entries,
 	checkpoints,
 	conversationsOrStorage = {},
-	maybeStorage = undefined
+	maybeStorage = undefined,
+	userId = null
 ) {
 	// Support legacy 3-arg signature: saveLibraryState(entries, checkpoints, storage)
 	let conversations = /** @type {Record<string, ConversationThread>} */ ({});
@@ -375,7 +390,7 @@ export async function saveLibraryState(
 			checkpoints: safeCheckpoints,
 			conversations: safeConversations
 		});
-		storage.setItem(LIBRARY_STORAGE_KEY_V3, payload);
+		storage.setItem(getScopedLibraryStorageKey(userId), payload);
 		return { ok: true, error: null };
 	} catch (err) {
 		return {
@@ -389,9 +404,10 @@ export async function saveLibraryState(
 }
 
 /**
- * Load v3 state from localStorage, migrating v2 (or v1) idempotently while
- * preserving original payloads as backups. Never overwrites corrupted data.
+ * Load v3 state from localStorage, migrating v2 (or v1) idempotently for guest
+ * storage while keeping authenticated users strictly isolated from guest data.
  * @param {StorageLike | null} [storage]
+ * @param {string | null} [userId]
  * @returns {Promise<{
  *   entries: LibraryEntry[],
  *   checkpoints: Checkpoint[],
@@ -401,7 +417,7 @@ export async function saveLibraryState(
  *   error: string | null
  * }>}
  */
-export async function loadLibraryState(storage = getDefaultStorage()) {
+export async function loadLibraryState(storage = getDefaultStorage(), userId = null) {
 	if (!storage) {
 		return {
 			entries: [],
@@ -413,9 +429,12 @@ export async function loadLibraryState(storage = getDefaultStorage()) {
 		};
 	}
 
+	const storageKey = getScopedLibraryStorageKey(userId);
+	const isUserScoped = Boolean(typeof userId === 'string' && userId.trim());
+
 	let rawV3 = null;
 	try {
-		rawV3 = storage.getItem(LIBRARY_STORAGE_KEY_V3);
+		rawV3 = storage.getItem(storageKey);
 	} catch (err) {
 		return {
 			entries: [],
@@ -469,6 +488,18 @@ export async function loadLibraryState(storage = getDefaultStorage()) {
 					'Stored v3 library data could not be parsed. Persistence is paused to prevent data loss.'
 			};
 		}
+	}
+
+	// Authenticated sessions must never read legacy guest v1/v2 data during hydration
+	if (isUserScoped) {
+		return {
+			entries: [],
+			checkpoints: [],
+			conversations: {},
+			migrated: false,
+			corrupted: false,
+			error: null
+		};
 	}
 
 	// Attempt idempotent migration from v2 (preserving v2 key intact as backup)

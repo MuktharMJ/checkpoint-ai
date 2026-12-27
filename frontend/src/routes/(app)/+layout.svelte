@@ -1,10 +1,10 @@
 <script>
 	import AppShell from '#lib/components/app/AppShell.svelte';
 
-	/** @type {{ children: import('svelte').Snippet }} */
-	let { children } = $props();
+	/** @type {{ data: any, children: import('svelte').Snippet }} */
+	let { data, children } = $props();
 </script>
 
-<AppShell>
+<AppShell user={data.user} profile={data.profile}>
 	{@render children()}
 </AppShell>

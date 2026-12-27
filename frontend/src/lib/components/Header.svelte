@@ -1,5 +1,6 @@
 <script>
 	import { getContext } from 'svelte';
+	import { page } from '$app/state';
 
 	const theme = getContext('theme');
 
@@ -56,5 +57,12 @@
 		>
 			{theme.current === 'dark' ? 'Light mode' : 'Dark mode'}
 		</button>
+
+		<a
+			href={page.data.user ? '/dashboard' : '/login'}
+			class="font-mono-meta text-xs uppercase tracking-wider px-3 py-1.5 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white rounded-md transition-colors no-underline"
+		>
+			{page.data.user ? 'Open App' : 'Sign in'}
+		</a>
 	</nav>
 </header>

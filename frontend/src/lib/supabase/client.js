@@ -1,5 +1,4 @@
 import { createBrowserClient } from '@supabase/ssr';
-import { env } from '$env/dynamic/public';
 import { resolveSupabasePublicConfig } from './config.js';
 
 /**
@@ -9,7 +8,9 @@ import { resolveSupabasePublicConfig } from './config.js';
  * @param {typeof fetch} [customFetch]
  */
 export function createSupabaseBrowserClient(customFetch) {
-	const config = resolveSupabasePublicConfig(env);
+	const config = resolveSupabasePublicConfig(
+		/** @type {Record<string, string | undefined>} */ (import.meta.env ?? {})
+	);
 	if (!config.configured) return null;
 
 	return createBrowserClient(config.url, config.publishableKey, {

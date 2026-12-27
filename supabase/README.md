@@ -30,13 +30,32 @@ This directory contains version-controlled PostgreSQL migrations and SQL integra
 - `Checkpoint.id` (`cp_<uuid>` or `cp_<ts>_<rand>`) and `ConversationMessage.id` (`msg_<uuid>` or `msg_<ts>_<rand>`) are preserved in `client_id` (`UNIQUE (user_id, client_id)`) so future cloud migration is lossless and idempotent on retries.
 - `checkpoints.created_at` is preserved explicitly during migration because latest-checkpoint ordering is derived from `created_at`, not `updated_at`.
 
-## Future Secure IGDB Ingestion & FastAPI Authorization (Phase 2+)
+## Future Secure IGDB Ingestion & FastAPI Authorization (Phase 3+)
 
+- **Current FastAPI Backend Limitation (Phase 2 Audit)**:
+  - Protecting SvelteKit `(app)` routes does **not** secure the FastAPI backend.
+  - Existing FastAPI endpoints (`/api/games/*` and `/api/companion/*`) do **not** currently verify Supabase user JWTs and remain local-only development endpoints until cloud persistence / Phase 3 backend authorization is implemented.
 1. **Shared Catalog Ingestion**: When a user adds or views a game, FastAPI fetches/validates normalized IGDB metadata server-side and upserts `public.games` using a server-only Supabase `service_role` client before returning or writing `user_games`.
 2. **FastAPI User Authorization**:
    - Frontend sends `Authorization: Bearer <supabase_access_token>` to FastAPI for authenticated endpoints.
    - FastAPI verifies the JWT signature and claims (`aud`, `exp`, `iss`) via Supabase's JWKS endpoint (or Auth `/user` verification) inside a `Depends(get_current_user)` dependency.
    - FastAPI derives `user_id` strictly from the verified JWT `sub` claim—never from client request bodies—and never exposes `service_role` keys to the browser.
+
+## Supabase Email Templates & SMTP Configuration (Password Recovery & Signup)
+
+> **Verification Status**: Callback OTP verification, recovery-token HMAC binding, and `/reset-password` server guards have been verified locally. Live signup email verification and password recovery email round-trip flows remain **unverified end-to-end** until custom SMTP and email templates are configured and tested with an external inbox.
+
+1. **Custom SMTP (Recommended for Production)**:
+   - Configure a custom SMTP provider in **Supabase Dashboard → Project Settings → Authentication → SMTP Settings** (e.g., Resend, Postmark, or AWS SES) so verification and recovery emails are not subject to Supabase's default 2-emails/hour built-in rate limit.
+2. **Redirect URLs**:
+   - Ensure `http://localhost:5173/auth/callback` (and production `https://<domain>/auth/callback`) are listed in **Authentication → URL Configuration → Redirect URLs**.
+3. **Email Templates (`Authentication → Email Templates`)**:
+   - **Confirm Signup**:
+     `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=signup&next=/dashboard`
+   - **Reset Password**:
+     `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password`
+4. **Server Recovery Secret (`RECOVERY_COOKIE_SECRET`)**:
+   - Set a 32+ character random `RECOVERY_COOKIE_SECRET` in production server environment variables (never prefixed with `VITE_` or `PUBLIC_`) so `cp_recovery_verified` HMAC cookies remain valid across server instances/restarts.
 
 ## Live Database Integration Tests (To Run After Applying Migration)
 
