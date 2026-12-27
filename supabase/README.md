@@ -11,8 +11,9 @@ This directory contains version-controlled PostgreSQL migrations and SQL integra
   - Place any subsequent schema modifications in new, sequentially numbered migration files (e.g., `0003_<description>.sql`).
   - Note that `CREATE TRIGGER` statements in `0001_initial_schema.sql` (other than `on_auth_user_created`) are not idempotent if re-executed on an already-migrated database.
 - **Transaction-based verification**: [0001_rls_and_integrity_test.sql](file:///c:/Users/mjmuk/OneDrive/Desktop/Projects/checkpoint-ai/supabase/tests/0001_rls_and_integrity_test.sql) passed in the Supabase SQL Editor inside `BEGIN; ... ROLLBACK;` with all synthetic test data rolled back.
-- **Migration Deletion-History Limitation (Phase 4)**:
+- **Migration Deletion-History Limitation (Phase 4) & Proposed Tombstone Design**:
   - Neither PostgreSQL nor `localStorage` maintains a cross-device deletion tombstone log. If a user deletes a record in the cloud *before* running a fresh migration from an older device whose `sourceFingerprint` is not yet marked `completed`, the preview treats that local record as eligible for import unless the user dismisses or skips it. During active migration, concurrent cloud deletes are never resurrected (`replace_local` uses conditional `.eq('updated_at', ...)` checks).
+  - **Proposed future tombstone design (no schema changes applied yet):** Add a future `0003_deletion_tombstones.sql` table `public.deletion_tombstones (id UUID PRIMARY KEY, user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE, entity_type TEXT NOT NULL, entity_key TEXT NOT NULL, deleted_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE (user_id, entity_type, entity_key))` with owner-scoped RLS `SELECT`/`INSERT`/`DELETE` policies. Client deletes would record a tombstone (via trigger or repository helper), and `buildMigrationPreview()` would exclude matching `(entity_type, entity_key)` records by default unless explicitly overridden.
 
 ## Schema & Security Highlights
 
