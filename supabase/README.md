@@ -32,9 +32,9 @@ This directory contains version-controlled PostgreSQL migrations and SQL integra
 
 ## Future Secure IGDB Ingestion & FastAPI Authorization (Phase 3+)
 
-- **Current FastAPI Backend Limitation (Phase 2 Audit)**:
-  - Protecting SvelteKit `(app)` routes does **not** secure the FastAPI backend.
-  - Existing FastAPI endpoints (`/api/games/*` and `/api/companion/*`) do **not** currently verify Supabase user JWTs and remain local-only development endpoints until cloud persistence / Phase 3 backend authorization is implemented.
+- **Current FastAPI Backend Limitation (Phase 2 Audit → Resolved in Phase 3)**:
+  - Phase 3 secures `/api/games/*` and `/api/companion/*` using async **ES256 JWKS** verification (`backend/src/backend/auth.py`).
+  - **Process-local rate & budget tracking limitation**: Per-user AI RPM limits, `OPENROUTER_EVAL_BUDGET_USD`, and `CATALOG_MAX_RPM` are tracked in-memory per FastAPI process (using `asyncio.Lock` for concurrency safety). They reset on server restart and are not shared across multiple worker processes; always configure a provider-side credit limit on OpenRouter.
 1. **Shared Catalog Ingestion**: When a user adds or views a game, FastAPI fetches/validates normalized IGDB metadata server-side and upserts `public.games` using a server-only Supabase `service_role` client before returning or writing `user_games`.
 2. **FastAPI User Authorization**:
    - Frontend sends `Authorization: Bearer <supabase_access_token>` to FastAPI for authenticated endpoints.

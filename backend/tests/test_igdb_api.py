@@ -5,9 +5,18 @@ import logging
 from fastapi.testclient import TestClient
 import httpx
 
+from backend.auth import AuthenticatedUser, get_current_user
 from backend.config import Settings
 from backend.main import create_app
 from backend.services.igdb import BoundedTTLCache, IGDBService, sanitize_apicalypse_search
+
+
+def _create_authed_app(**kwargs):
+    application = create_app(**kwargs)
+    application.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
+        user_id="test-user"
+    )
+    return application
 
 
 def _make_settings(client_id: str = "test_client_id", client_secret: str = "test_secret") -> Settings:
@@ -41,7 +50,7 @@ def test_bounded_ttl_cache_evicts_oldest() -> None:
 
 def test_missing_credentials_returns_503() -> None:
     settings = _make_settings(client_id="", client_secret="")
-    app = create_app(settings=settings)
+    app = _create_authed_app(settings=settings)
     with TestClient(app) as client:
         resp = client.get("/api/games/search?q=zelda")
         assert resp.status_code == 503
@@ -101,7 +110,7 @@ def test_search_and_detail_with_token_caching_and_no_spoiler_fields(caplog) -> N
     settings = _make_settings()
     async_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     service = IGDBService(settings=settings, http_client=async_client, min_request_interval=0.0)
-    app = create_app(settings=settings, igdb_service=service)
+    app = _create_authed_app(settings=settings, igdb_service=service)
 
     with caplog.at_level(logging.DEBUG):
         with TestClient(app) as client:
@@ -154,7 +163,7 @@ def test_401_triggers_token_refresh_and_retry() -> None:
     settings = _make_settings()
     async_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     service = IGDBService(settings=settings, http_client=async_client, min_request_interval=0.0)
-    app = create_app(settings=settings, igdb_service=service)
+    app = _create_authed_app(settings=settings, igdb_service=service)
 
     with TestClient(app) as client:
         resp = client.get("/api/games/10")
@@ -178,7 +187,7 @@ def test_429_rate_limit_retries_and_returns_429_if_exhausted() -> None:
     settings = _make_settings()
     async_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     service = IGDBService(settings=settings, http_client=async_client, min_request_interval=0.0)
-    app = create_app(settings=settings, igdb_service=service)
+    app = _create_authed_app(settings=settings, igdb_service=service)
 
     with TestClient(app) as client:
         resp = client.get("/api/games/search?q=hollow")
@@ -207,7 +216,7 @@ def test_search_excludes_patches_and_prioritizes_main_games() -> None:
     settings = _make_settings()
     async_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     service = IGDBService(settings=settings, http_client=async_client, min_request_interval=0.0)
-    app = create_app(settings=settings, igdb_service=service)
+    app = _create_authed_app(settings=settings, igdb_service=service)
 
     with TestClient(app) as client:
         resp = client.get("/api/games/search?q=game")
@@ -236,7 +245,7 @@ def test_search_handles_missing_and_null_category_with_game_type() -> None:
     settings = _make_settings()
     async_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     service = IGDBService(settings=settings, http_client=async_client, min_request_interval=0.0)
-    app = create_app(settings=settings, igdb_service=service)
+    app = _create_authed_app(settings=settings, igdb_service=service)
 
     with TestClient(app) as client:
         resp = client.get("/api/games/search?q=hades")

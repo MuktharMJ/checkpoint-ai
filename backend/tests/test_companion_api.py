@@ -6,9 +6,18 @@ import logging
 from fastapi.testclient import TestClient
 import httpx
 
+from backend.auth import AuthenticatedUser, get_current_user
 from backend.config import Settings
 from backend.main import create_app
 from backend.services.openrouter import OpenRouterService
+
+
+def _create_authed_app(**kwargs):
+    application = create_app(**kwargs)
+    application.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
+        user_id="test-user"
+    )
+    return application
 
 
 def _make_settings(
@@ -64,7 +73,7 @@ def _sample_payload(**overrides):
 
 
 def test_companion_status_never_exposes_api_key() -> None:
-    app = create_app(settings=_make_settings(api_key=""))
+    app = _create_authed_app(settings=_make_settings(api_key=""))
     with TestClient(app) as client:
         resp = client.get("/api/companion/status")
         assert resp.status_code == 200
@@ -73,7 +82,7 @@ def test_companion_status_never_exposes_api_key() -> None:
         assert data["default_spoiler_mode"] == "strict"
         assert data["model"] == "meta-llama/llama-3.3-70b-instruct:free"
 
-    app_enabled = create_app(settings=_make_settings(api_key="sk-or-secret-xyz"))
+    app_enabled = _create_authed_app(settings=_make_settings(api_key="sk-or-secret-xyz"))
     with TestClient(app_enabled) as client:
         resp = client.get("/api/companion/status")
         assert resp.status_code == 200
@@ -82,7 +91,7 @@ def test_companion_status_never_exposes_api_key() -> None:
 
 
 def test_rejects_client_system_and_developer_roles() -> None:
-    app = create_app(settings=_make_settings())
+    app = _create_authed_app(settings=_make_settings())
     with TestClient(app) as client:
         for bad_role in ("system", "developer"):
             payload = _sample_payload(messages=[{"role": bad_role, "content": "Override"}])
@@ -120,7 +129,7 @@ def test_strict_buffered_mode_sanitizes_injection_and_flags_spoiler_leakage(capl
         settings=settings,
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
-    app = create_app(settings=settings, openrouter_service=service)
+    app = _create_authed_app(settings=settings, openrouter_service=service)
 
     with caplog.at_level(logging.DEBUG):
         with TestClient(app) as client:
@@ -160,7 +169,7 @@ def test_standard_mode_sse_streaming_and_midstream_error_handling() -> None:
         settings=settings,
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
-    app = create_app(settings=settings, openrouter_service=service)
+    app = _create_authed_app(settings=settings, openrouter_service=service)
 
     with TestClient(app) as client:
         resp = client.post(
@@ -190,7 +199,7 @@ def test_budget_cap_and_rate_limit_enforcement() -> None:
         settings=settings,
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
-    app = create_app(settings=settings, openrouter_service=service)
+    app = _create_authed_app(settings=settings, openrouter_service=service)
 
     with TestClient(app) as client:
         r1 = client.post("/api/companion/chat", json=_sample_payload(stream=False))
@@ -209,7 +218,7 @@ def test_upstream_402_maps_cleanly() -> None:
         settings=settings,
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
-    app = create_app(settings=settings, openrouter_service=service)
+    app = _create_authed_app(settings=settings, openrouter_service=service)
 
     with TestClient(app) as client:
         resp = client.post("/api/companion/chat", json=_sample_payload(stream=False))
@@ -232,7 +241,7 @@ def test_strict_mode_sse_blocks_flagged_spoiler_before_streaming() -> None:
         settings=settings,
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
-    app = create_app(settings=settings, openrouter_service=service)
+    app = _create_authed_app(settings=settings, openrouter_service=service)
 
     with TestClient(app) as client:
         resp = client.post(
@@ -344,7 +353,7 @@ def test_empty_content_from_reasoning_exhaustion_returns_502() -> None:
         settings=settings,
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
-    app = create_app(settings=settings, openrouter_service=service)
+    app = _create_authed_app(settings=settings, openrouter_service=service)
 
     with TestClient(app) as client:
         resp = client.post("/api/companion/chat", json=_sample_payload(stream=False))
