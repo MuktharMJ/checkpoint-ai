@@ -276,3 +276,28 @@ export async function flushPendingOps(supabase, userId, pendingOps, repo = {}) {
 
 	return { ok: true, remainingOps: [], error: null };
 }
+
+/**
+ * Determine whether libraryStore.init() can safely skip re-hydration.
+ * Forced post-migration refreshes bypass the duplicate-init guard.
+ * @param {{
+ *   initialized: boolean,
+ *   force?: boolean,
+ *   normalizedUserId: string | null,
+ *   activeUserId: string | null,
+ *   hasSupabase: boolean,
+ *   hadSupabase: boolean
+ * }} params
+ * @returns {boolean}
+ */
+export function shouldSkipLibraryInit({
+	initialized,
+	force = false,
+	normalizedUserId,
+	activeUserId,
+	hasSupabase,
+	hadSupabase
+}) {
+	if (force || !initialized) return false;
+	return normalizedUserId === activeUserId && hasSupabase === hadSupabase;
+}
