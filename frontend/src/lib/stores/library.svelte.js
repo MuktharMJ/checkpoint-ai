@@ -1,5 +1,12 @@
 import { loadLibraryState, saveLibraryState, VALID_STATUSES } from './storageAdapter.js';
 import {
+	applyPendingOpsToState,
+	flushPendingOps,
+	loadCloudCache,
+	saveCloudCache
+} from './cloudCacheAdapter.js';
+import { loadCloudState } from '#lib/repositories/cloudRepository.js';
+import {
 	createCheckpointRecord,
 	deleteCheckpointRecord,
 	getCheckpointsForGame,
@@ -14,6 +21,7 @@ import {
  * @typedef {import('./storageAdapter.js').Checkpoint} Checkpoint
  * @typedef {import('./storageAdapter.js').ConversationThread} ConversationThread
  * @typedef {import('./checkpointContext.js').CheckpointInput} CheckpointInput
+ * @typedef {'idle' | 'loading' | 'saving' | 'synced' | 'error'} SyncState
  */
 
 /** @type {LibraryEntry[]} */
@@ -24,11 +32,25 @@ let checkpoints = $state([]);
 let conversations = $state({});
 /** @type {string | null} */
 let activeUserId = $state(null);
+/** @type {any} */
+let activeSupabase = $state(null);
 let initialized = $state(false);
 let loading = $state(false);
 let storageCorrupted = $state(false);
 /** @type {string | null} */
 let storageError = $state(null);
+
+/** @type {SyncState} */
+let syncState = $state('idle');
+/** @type {string | null} */
+let syncError = $state(null);
+/** @type {any[]} */
+let pendingOps = $state([]);
+/** @type {string | null} */
+let lastSyncedAt = $state(null);
+
+let activeHydrationSeq = 0;
+let isFlushing = false;
 
 const counts = $derived({
 	all: entries.length,
@@ -45,13 +67,109 @@ const continuePlaying = $derived(
 );
 
 /**
- * Persist current entries, checkpoints, and conversations unless storage is corrupted.
+ * @param {string} prefix
+ */
+function makeOpId(prefix) {
+	return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/**
+ * Persist current cloud snapshot and durable pending operations locally.
+ */
+function persistCloudSnapshotLocally() {
+	if (!activeUserId) return;
+	const res = saveCloudCache(activeUserId, {
+		snapshot: { entries, checkpoints, conversations },
+		pendingOps,
+		lastSyncedAt
+	});
+	if (!res.ok) {
+		storageError = res.error;
+	}
+}
+
+/**
+ * Flush durable pending writes sequentially to Supabase PostgreSQL.
+ * @param {number} expectedSeq
+ */
+async function flushQueue(expectedSeq = activeHydrationSeq) {
+	if (!activeUserId || !activeSupabase || isFlushing) return;
+	if (pendingOps.length === 0) {
+		syncState = 'synced';
+		syncError = null;
+		return;
+	}
+
+	isFlushing = true;
+	const targetUserId = activeUserId;
+	const targetSupabase = activeSupabase;
+	syncState = 'saving';
+	syncError = null;
+
+	try {
+		const result = await flushPendingOps(targetSupabase, targetUserId, pendingOps);
+
+		// Ignore stale flush results if account switched or logged out
+		if (expectedSeq !== activeHydrationSeq || activeUserId !== targetUserId) {
+			return;
+		}
+
+		// Preserve any new ops enqueued while flushing was in flight
+		const flushedCount = pendingOps.length - result.remainingOps.length;
+		pendingOps = pendingOps.slice(flushedCount);
+
+		if (!result.ok) {
+			syncState = 'error';
+			syncError = result.error;
+			persistCloudSnapshotLocally();
+			return;
+		}
+
+		if (pendingOps.length === 0) {
+			lastSyncedAt = new Date().toISOString();
+			syncState = 'synced';
+			syncError = null;
+		} else {
+			// More ops arrived during flush; keep flushing
+			isFlushing = false;
+			persistCloudSnapshotLocally();
+			await flushQueue(expectedSeq);
+			return;
+		}
+
+		persistCloudSnapshotLocally();
+	} finally {
+		isFlushing = false;
+	}
+}
+
+/**
+ * Persist current entries, checkpoints, and conversations.
+ * In cloud mode, enqueues durable pendingOps and flushes to PostgreSQL.
  * @param {LibraryEntry[]} nextEntries
  * @param {Checkpoint[]} nextCheckpoints
  * @param {Record<string, ConversationThread>} [nextConversations]
+ * @param {any[]} [newOps]
  * @returns {Promise<{ ok: boolean, error: string | null }>}
  */
-async function commit(nextEntries, nextCheckpoints, nextConversations = conversations) {
+async function commit(
+	nextEntries,
+	nextCheckpoints,
+	nextConversations = conversations,
+	newOps = []
+) {
+	if (activeUserId && activeSupabase) {
+		entries = nextEntries;
+		checkpoints = nextCheckpoints;
+		conversations = nextConversations;
+		if (newOps.length > 0) {
+			pendingOps = [...pendingOps, ...newOps];
+		}
+		persistCloudSnapshotLocally();
+		await flushQueue(activeHydrationSeq);
+		return { ok: true, error: null };
+	}
+
 	if (storageCorrupted) {
 		const msg =
 			'Storage is in a protected read-only state because existing data could not be parsed.';
@@ -81,9 +199,20 @@ async function commit(nextEntries, nextCheckpoints, nextConversations = conversa
 /**
  * Commit conversation updates without silently discarding in-memory messages on write failure.
  * @param {Record<string, ConversationThread>} nextConversations
+ * @param {any[]} [newOps]
  * @returns {Promise<{ ok: boolean, error: string | null }>}
  */
-async function commitConversations(nextConversations) {
+async function commitConversations(nextConversations, newOps = []) {
+	if (activeUserId && activeSupabase) {
+		conversations = nextConversations;
+		if (newOps.length > 0) {
+			pendingOps = [...pendingOps, ...newOps];
+		}
+		persistCloudSnapshotLocally();
+		await flushQueue(activeHydrationSeq);
+		return { ok: true, error: null };
+	}
+
 	if (storageCorrupted) {
 		const msg =
 			'Storage is in a protected read-only state because existing data could not be parsed.';
@@ -92,7 +221,13 @@ async function commitConversations(nextConversations) {
 	}
 
 	conversations = nextConversations;
-	const result = await saveLibraryState(entries, checkpoints, nextConversations, undefined, activeUserId);
+	const result = await saveLibraryState(
+		entries,
+		checkpoints,
+		nextConversations,
+		undefined,
+		activeUserId
+	);
 	if (!result.ok) {
 		storageError = result.error;
 		return result;
@@ -103,37 +238,101 @@ async function commitConversations(nextConversations) {
 }
 
 /**
- * Reset in-memory library, checkpoint, and conversation state (used on logout or account switch).
+ * Reset in-memory library, checkpoint, conversation, and sync state.
  */
 function resetSessionState() {
+	activeHydrationSeq += 1;
 	entries = [];
 	checkpoints = [];
 	conversations = {};
+	pendingOps = [];
+	lastSyncedAt = null;
 	activeUserId = null;
+	activeSupabase = null;
 	initialized = false;
+	loading = false;
 	storageCorrupted = false;
 	storageError = null;
+	syncState = 'idle';
+	syncError = null;
+	isFlushing = false;
 }
 
 /**
- * Initialize the library, checkpoint, and conversation store for a specific authenticated user
- * (or guest when null), resetting in-memory state if the account changed.
+ * Initialize the store for an authenticated user (cloud PostgreSQL + durable cache)
+ * or guest mode when `userId` / `supabaseClient` are absent.
  * @param {string | null} [userId]
+ * @param {any} [supabaseClient]
  */
-async function init(userId = null) {
+async function init(userId = null, supabaseClient = null) {
 	const normalizedUserId =
 		typeof userId === 'string' && userId.trim() ? userId.trim() : null;
 
-	if (initialized && normalizedUserId === activeUserId) return;
-	if (loading) return;
+	if (
+		initialized &&
+		normalizedUserId === activeUserId &&
+		Boolean(supabaseClient) === Boolean(activeSupabase)
+	) {
+		return;
+	}
 
-	if (normalizedUserId !== activeUserId) {
+	if (normalizedUserId !== activeUserId || Boolean(supabaseClient) !== Boolean(activeSupabase)) {
 		resetSessionState();
 	}
 
+	const seq = ++activeHydrationSeq;
 	loading = true;
 	activeUserId = normalizedUserId;
+	activeSupabase = supabaseClient;
+
+	// Cloud-authenticated mode: PostgreSQL is authoritative; durable pendingOps survive reloads
+	if (normalizedUserId && supabaseClient) {
+		const cached = loadCloudCache(normalizedUserId);
+		entries = cached.snapshot.entries;
+		checkpoints = cached.snapshot.checkpoints;
+		conversations = cached.snapshot.conversations;
+		pendingOps = cached.pendingOps;
+		lastSyncedAt = cached.lastSyncedAt;
+		syncState = 'loading';
+		syncError = null;
+
+		try {
+			const cloud = await loadCloudState(supabaseClient, normalizedUserId);
+			if (seq !== activeHydrationSeq || activeUserId !== normalizedUserId) {
+				return;
+			}
+
+			const merged = applyPendingOpsToState(cloud, pendingOps);
+			entries = merged.entries;
+			checkpoints = merged.checkpoints;
+			conversations = merged.conversations;
+			initialized = true;
+			loading = false;
+			persistCloudSnapshotLocally();
+
+			if (pendingOps.length > 0) {
+				await flushQueue(seq);
+			} else {
+				lastSyncedAt = new Date().toISOString();
+				syncState = 'synced';
+				syncError = null;
+				persistCloudSnapshotLocally();
+			}
+		} catch (err) {
+			if (seq !== activeHydrationSeq || activeUserId !== normalizedUserId) {
+				return;
+			}
+			initialized = true;
+			loading = false;
+			syncState = 'error';
+			syncError = err instanceof Error ? err.message : 'Unable to load cloud library.';
+		}
+		return;
+	}
+
+	// Local-only / guest mode
 	const result = await loadLibraryState(undefined, normalizedUserId);
+	if (seq !== activeHydrationSeq) return;
 	entries = result.entries;
 	checkpoints = result.checkpoints;
 	conversations = result.conversations;
@@ -143,19 +342,24 @@ async function init(userId = null) {
 	loading = false;
 }
 
+async function retryPendingSync() {
+	if (!activeUserId || !activeSupabase) return;
+	if (!initialized) {
+		await init(activeUserId, activeSupabase);
+		return;
+	}
+	await flushQueue(activeHydrationSeq);
+}
+
 /**
- * Check whether an IGDB game ID is already in the library.
  * @param {number} id
- * @returns {boolean}
  */
 function hasGame(id) {
 	return entries.some((entry) => entry.id === id);
 }
 
 /**
- * Retrieve a library entry by IGDB ID.
  * @param {number} id
- * @returns {LibraryEntry | undefined}
  */
 function getGame(id) {
 	return entries.find((entry) => entry.id === id);
@@ -172,26 +376,25 @@ async function addGame(game, status = 'backlog') {
 	const existing = entries.find((e) => e.id === game.id);
 
 	if (existing) {
-		const updated = entries.map((e) =>
-			e.id === game.id
-				? {
-						...e,
-						name: game.name,
-						slug: game.slug ?? e.slug,
-						cover_url: game.cover_url ?? e.cover_url,
-						cover_url_2x: game.cover_url_2x ?? e.cover_url_2x,
-						release_date: game.release_date ?? e.release_date,
-						release_year: game.release_year ?? e.release_year,
-						genres: game.genres?.length ? game.genres : e.genres,
-						platforms: game.platforms?.length ? game.platforms : e.platforms,
-						summary: game.summary ?? e.summary,
-						igdb_url: game.igdb_url ?? e.igdb_url,
-						status: safeStatus,
-						updatedAt: nowIso
-					}
-				: e
-		);
-		await commit(updated, checkpoints);
+		const updatedEntry = {
+			...existing,
+			name: game.name,
+			slug: game.slug ?? existing.slug,
+			cover_url: game.cover_url ?? existing.cover_url,
+			cover_url_2x: game.cover_url_2x ?? existing.cover_url_2x,
+			release_date: game.release_date ?? existing.release_date,
+			release_year: game.release_year ?? existing.release_year,
+			genres: game.genres?.length ? game.genres : existing.genres,
+			platforms: game.platforms?.length ? game.platforms : existing.platforms,
+			summary: game.summary ?? existing.summary,
+			igdb_url: game.igdb_url ?? existing.igdb_url,
+			status: safeStatus,
+			updatedAt: nowIso
+		};
+		const updated = entries.map((e) => (e.id === game.id ? updatedEntry : e));
+		await commit(updated, checkpoints, conversations, [
+			{ opId: makeOpId('game'), type: 'upsert_game', entry: updatedEntry, createdAt: nowIso }
+		]);
 		return;
 	}
 
@@ -213,7 +416,9 @@ async function addGame(game, status = 'backlog') {
 		updatedAt: nowIso
 	};
 
-	await commit([newEntry, ...entries], checkpoints);
+	await commit([newEntry, ...entries], checkpoints, conversations, [
+		{ opId: makeOpId('game'), type: 'upsert_game', entry: newEntry, createdAt: nowIso }
+	]);
 }
 
 /**
@@ -224,15 +429,18 @@ async function addGame(game, status = 'backlog') {
 async function updateStatus(id, status) {
 	if (!VALID_STATUSES.includes(status)) return;
 	const nowIso = new Date().toISOString();
-	const updated = entries.map((e) =>
-		e.id === id ? { ...e, status, updatedAt: nowIso } : e
-	);
-	await commit(updated, checkpoints);
+	const target = entries.find((e) => e.id === id);
+	if (!target) return;
+
+	const updatedEntry = { ...target, status, updatedAt: nowIso };
+	const updated = entries.map((e) => (e.id === id ? updatedEntry : e));
+	await commit(updated, checkpoints, conversations, [
+		{ opId: makeOpId('game'), type: 'upsert_game', entry: updatedEntry, createdAt: nowIso }
+	]);
 }
 
 /**
  * Remove a game from the library by IGDB ID.
- * Requires `confirmCascade: true` if the game has associated checkpoints.
  * @param {number} id
  * @param {{ confirmCascade?: boolean }} [options]
  */
@@ -248,7 +456,9 @@ async function removeGame(id, options = {}) {
 		};
 	}
 
-	const saved = await commit(result.entries, result.checkpoints, result.conversations);
+	const saved = await commit(result.entries, result.checkpoints, result.conversations, [
+		{ opId: makeOpId('del_game'), type: 'delete_game', igdbId: id, createdAt: new Date().toISOString() }
+	]);
 	return {
 		ok: saved.ok,
 		requiresConfirmation: false,
@@ -259,25 +469,20 @@ async function removeGame(id, options = {}) {
 }
 
 /**
- * Return checkpoints for a game ordered chronologically (newest createdAt first).
  * @param {number} gameId
- * @returns {Checkpoint[]}
  */
 function getCheckpoints(gameId) {
 	return getCheckpointsForGame(checkpoints, gameId);
 }
 
 /**
- * Return the latest checkpoint for a game based on createdAt.
  * @param {number} gameId
- * @returns {Checkpoint | null}
  */
 function getLatestCheckpoint(gameId) {
 	return getLatestCheckpointForGame(checkpoints, gameId);
 }
 
 /**
- * Add a checkpoint for a game in the library without mutating game status.
  * @param {number} gameId
  * @param {CheckpointInput} input
  */
@@ -291,7 +496,14 @@ async function addCheckpoint(gameId, input) {
 		return { ok: false, checkpoint: null, error: created.error };
 	}
 
-	const saved = await commit(entries, created.checkpoints);
+	const saved = await commit(entries, created.checkpoints, conversations, [
+		{
+			opId: makeOpId('cp'),
+			type: 'upsert_checkpoint',
+			checkpoint: created.checkpoint,
+			createdAt: new Date().toISOString()
+		}
+	]);
 	if (!saved.ok) {
 		return { ok: false, checkpoint: null, error: saved.error };
 	}
@@ -300,7 +512,6 @@ async function addCheckpoint(gameId, input) {
 }
 
 /**
- * Edit an existing checkpoint while preserving its original createdAt.
  * @param {string} checkpointId
  * @param {CheckpointInput} input
  */
@@ -310,7 +521,14 @@ async function updateCheckpoint(checkpointId, input) {
 		return { ok: false, checkpoint: null, error: updated.error };
 	}
 
-	const saved = await commit(entries, updated.checkpoints);
+	const saved = await commit(entries, updated.checkpoints, conversations, [
+		{
+			opId: makeOpId('cp'),
+			type: 'upsert_checkpoint',
+			checkpoint: updated.checkpoint,
+			createdAt: new Date().toISOString()
+		}
+	]);
 	if (!saved.ok) {
 		return { ok: false, checkpoint: null, error: saved.error };
 	}
@@ -319,21 +537,30 @@ async function updateCheckpoint(checkpointId, input) {
 }
 
 /**
- * Delete a checkpoint by ID.
  * @param {string} checkpointId
  */
 async function deleteCheckpoint(checkpointId) {
+	const existing = checkpoints.find((c) => c.id === checkpointId);
 	const deleted = deleteCheckpointRecord(checkpoints, checkpointId);
-	if (!deleted.ok) {
+	if (!deleted.ok || !existing) {
 		return { ok: false, error: 'Checkpoint not found.' };
 	}
 
-	const saved = await commit(entries, deleted.checkpoints);
+	const saved = await commit(entries, deleted.checkpoints, conversations, [
+		{
+			opId: makeOpId('del_cp'),
+			type: 'delete_checkpoint',
+			checkpointId,
+			gameId: existing.gameId,
+			createdAt: new Date().toISOString()
+		}
+	]);
 	return { ok: saved.ok, error: saved.error };
 }
 
 function clearError() {
 	storageError = null;
+	syncError = null;
 }
 
 export const libraryStore = {
@@ -358,6 +585,15 @@ export const libraryStore = {
 	get storageError() {
 		return storageError;
 	},
+	get syncState() {
+		return syncState;
+	},
+	get syncError() {
+		return syncError;
+	},
+	get pendingCount() {
+		return pendingOps.length;
+	},
 	get counts() {
 		return counts;
 	},
@@ -366,6 +602,7 @@ export const libraryStore = {
 	},
 	init,
 	resetSessionState,
+	retryPendingSync,
 	hasGame,
 	getGame,
 	addGame,

@@ -5,6 +5,6 @@
 	let { data, children } = $props();
 </script>
 
-<AppShell user={data.user} profile={data.profile}>
+<AppShell user={data.user} profile={data.profile} supabase={data.supabase}>
 	{@render children()}
 </AppShell>

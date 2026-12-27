@@ -16,6 +16,7 @@
 		X
 	} from '@lucide/svelte';
 	import { formatAccountDisplay } from '#lib/auth/redirects.js';
+	import { setAuthTokenProvider } from '#lib/api.js';
 	import { libraryStore } from '#lib/stores/library.svelte.js';
 	import { companionStore } from '#lib/stores/companion.svelte.js';
 
@@ -23,10 +24,11 @@
 	 * @type {{
 	 *   user?: App.VerifiedUserSummary | null,
 	 *   profile?: { displayName?: string | null, avatarUrl?: string | null } | null,
+	 *   supabase?: any,
 	 *   children: import('svelte').Snippet
 	 * }}
 	 */
-	let { user = null, profile = null, children } = $props();
+	let { user = null, profile = null, supabase = null, children } = $props();
 
 	const theme = getContext('theme');
 
@@ -43,9 +45,31 @@
 	);
 
 	$effect(() => {
+		const client = supabase;
+		if (client) {
+			setAuthTokenProvider({
+				getAccessToken: async () => {
+					const { data } = await client.auth.getSession();
+					return data?.session?.access_token ?? null;
+				},
+				refreshAccessToken: async () => {
+					const { data, error } = await client.auth.refreshSession();
+					if (error) return null;
+					return data?.session?.access_token ?? null;
+				}
+			});
+		} else {
+			setAuthTokenProvider({
+				getAccessToken: async () => null,
+				refreshAccessToken: async () => null
+			});
+		}
+	});
+
+	$effect(() => {
 		const uid = user?.id ?? null;
 		companionStore.resetSessionState();
-		libraryStore.init(uid);
+		libraryStore.init(uid, supabase);
 	});
 
 	function handleLogoutSubmit() {
@@ -134,6 +158,31 @@
 		</div>
 
 		<div class="p-4 border-t border-[var(--line)] space-y-2">
+			{#if user && libraryStore.syncState !== 'idle'}
+				<div class="px-2 py-1.5 border border-[var(--line)] bg-[var(--bg)] flex items-center justify-between gap-2 text-[11px] font-mono-meta">
+					<span class="truncate {libraryStore.syncState === 'error' ? 'text-rose-500' : 'text-[var(--mute)]'}">
+						{#if libraryStore.syncState === 'loading'}
+							Loading cloud...
+						{:else if libraryStore.syncState === 'saving'}
+							Syncing ({libraryStore.pendingCount})...
+						{:else if libraryStore.syncState === 'error'}
+							Sync error ({libraryStore.pendingCount})
+						{:else}
+							Cloud synced
+						{/if}
+					</span>
+					{#if libraryStore.syncState === 'error'}
+						<button
+							type="button"
+							onclick={() => libraryStore.retryPendingSync()}
+							class="text-[var(--v)] hover:underline uppercase cursor-pointer shrink-0"
+						>
+							Retry
+						</button>
+					{/if}
+				</div>
+			{/if}
+
 			{#if user}
 				<div class="relative">
 					<button
