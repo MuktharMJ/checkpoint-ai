@@ -17,6 +17,18 @@
 	} from '@lucide/svelte';
 	import { formatAccountDisplay } from '#lib/auth/redirects.js';
 	import { setAuthTokenProvider } from '#lib/api.js';
+	import {
+		buildMigrationPreview,
+		detectLocalMigrationBundle
+	} from '#lib/migration/localMigration.js';
+	import {
+		executeMigration,
+		loadMigrationState,
+		saveMigrationState,
+		shouldPromptMigration
+	} from '#lib/migration/migrationRunner.js';
+	import MigrationBanner from '#lib/components/migration/MigrationBanner.svelte';
+	import MigrationDialog from '#lib/components/migration/MigrationDialog.svelte';
 	import { libraryStore } from '#lib/stores/library.svelte.js';
 	import { companionStore } from '#lib/stores/companion.svelte.js';
 
@@ -35,6 +47,35 @@
 	let mobileMenuOpen = $state(false);
 	let accountMenuOpen = $state(false);
 
+	/** @type {Awaited<ReturnType<typeof detectLocalMigrationBundle>> | null} */
+	let migrationBundle = $state(null);
+	/** @type {'keep_cloud' | 'replace_local'} */
+	let migrationStrategy = $state('keep_cloud');
+	let migrationPromptVisible = $state(false);
+	let migrationResumable = $state(false);
+	let migrationDialogOpen = $state(false);
+	let migrationRunning = $state(false);
+	/** @type {{ completed: number, total: number, label: string } | null} */
+	let migrationProgress = $state(null);
+	/** @type {any} */
+	let migrationResult = $state(null);
+	let migrationRunSeq = 0;
+
+	const migrationPreview = $derived(
+		migrationBundle
+			? buildMigrationPreview(
+					migrationBundle,
+					{
+						entries: libraryStore.entries,
+						checkpoints: libraryStore.checkpoints,
+						conversations: libraryStore.conversations,
+						preferences: { theme: theme.current }
+					},
+					migrationStrategy
+				)
+			: null
+	);
+
 	const account = $derived(
 		formatAccountDisplay({
 			email: user?.email ?? null,
@@ -44,8 +85,10 @@
 		})
 	);
 
-	$effect(() => {
-		const client = supabase;
+	/**
+	 * @param {any} client
+	 */
+	function configureAuthProvider(client) {
 		if (client) {
 			setAuthTokenProvider({
 				getAccessToken: async () => {
@@ -64,15 +107,97 @@
 				refreshAccessToken: async () => null
 			});
 		}
+	}
+
+	if (typeof window !== 'undefined') {
+		configureAuthProvider(supabase);
+	}
+
+	$effect(() => {
+		configureAuthProvider(supabase);
 	});
 
 	$effect(() => {
 		const uid = user?.id ?? null;
+		migrationRunSeq += 1;
+		migrationDialogOpen = false;
+		migrationResult = null;
 		companionStore.resetSessionState();
 		libraryStore.init(uid, supabase);
 	});
 
+	$effect(() => {
+		const uid = user?.id ?? null;
+		if (!uid || !supabase || !libraryStore.initialized || libraryStore.syncState === 'loading') {
+			migrationPromptVisible = false;
+			return;
+		}
+		let cancelled = false;
+		detectLocalMigrationBundle(uid).then((bundle) => {
+			if (cancelled || user?.id !== uid) return;
+			const savedState = loadMigrationState(uid);
+			migrationBundle = bundle;
+			migrationResumable =
+				(savedState.status === 'in_progress' || savedState.status === 'error') &&
+				savedState.sourceFingerprint === bundle.sourceFingerprint;
+			migrationPromptVisible = shouldPromptMigration(bundle, savedState);
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	function dismissMigrationPrompt() {
+		if (!user?.id || !migrationBundle) return;
+		saveMigrationState(user.id, {
+			...loadMigrationState(user.id),
+			userId: user.id,
+			sourceFingerprint: migrationBundle.sourceFingerprint,
+			status: 'dismissed'
+		});
+		migrationPromptVisible = false;
+	}
+
+	/**
+	 * @param {boolean} confirmReplace
+	 */
+	async function handleStartMigration(confirmReplace) {
+		if (!user?.id || !supabase || !migrationBundle || !migrationPreview) return;
+		if (libraryStore.pendingCount > 0) {
+			await libraryStore.retryPendingSync();
+			if (libraryStore.pendingCount > 0) return;
+		}
+		const targetUid = user.id;
+		const seq = ++migrationRunSeq;
+		migrationRunning = true;
+		migrationResult = null;
+		migrationProgress = { completed: 0, total: 1, label: 'Preparing migration...' };
+
+		const res = await executeMigration({
+			supabase,
+			userId: targetUid,
+			bundle: migrationBundle,
+			preview: migrationPreview,
+			confirmReplace,
+			isCancelled: () => user?.id !== targetUid || seq !== migrationRunSeq,
+			onProgress: (p) => {
+				if (seq === migrationRunSeq) migrationProgress = p;
+			}
+		});
+
+		if (seq !== migrationRunSeq || user?.id !== targetUid) return;
+		migrationRunning = false;
+		migrationResult = res;
+
+		if (res?.ok) {
+			migrationPromptVisible = false;
+			await libraryStore.init(targetUid, supabase, { force: true });
+		}
+	}
+
 	function handleLogoutSubmit() {
+		migrationRunSeq += 1;
+		migrationDialogOpen = false;
 		companionStore.resetSessionState();
 		libraryStore.resetSessionState();
 	}
@@ -410,8 +535,35 @@
 	<!-- Main Content Area -->
 	<div class="flex-1 min-w-0 flex flex-col">
 		<main class="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+			{#if user && migrationPromptVisible && migrationBundle}
+				<MigrationBanner
+					gameCount={migrationBundle.entries.length}
+					checkpointCount={migrationBundle.checkpoints.length}
+					isResumable={migrationResumable}
+					onReview={() => {
+						migrationResult = null;
+						migrationDialogOpen = true;
+					}}
+					onDismiss={dismissMigrationPrompt}
+				/>
+			{/if}
+
 			{@render children()}
 		</main>
+
+		<MigrationDialog
+			open={migrationDialogOpen}
+			bundle={migrationBundle}
+			preview={migrationPreview}
+			strategy={migrationStrategy}
+			running={migrationRunning}
+			progress={migrationProgress}
+			result={migrationResult}
+			pendingSyncCount={libraryStore.pendingCount}
+			onStrategyChange={(next) => (migrationStrategy = next)}
+			onStart={handleStartMigration}
+			onClose={() => (migrationDialogOpen = false)}
+		/>
 
 		<footer class="border-t border-[var(--line)] py-5 px-4 sm:px-6 lg:px-8 text-xs text-[var(--mute)]">
 			<div class="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2">

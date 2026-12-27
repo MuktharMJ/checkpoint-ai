@@ -3,7 +3,8 @@ import {
 	applyPendingOpsToState,
 	flushPendingOps,
 	loadCloudCache,
-	saveCloudCache
+	saveCloudCache,
+	shouldSkipLibraryInit
 } from './cloudCacheAdapter.js';
 import { loadCloudState } from '#lib/repositories/cloudRepository.js';
 import {
@@ -263,15 +264,21 @@ function resetSessionState() {
  * or guest mode when `userId` / `supabaseClient` are absent.
  * @param {string | null} [userId]
  * @param {any} [supabaseClient]
+ * @param {{ force?: boolean }} [options]
  */
-async function init(userId = null, supabaseClient = null) {
+async function init(userId = null, supabaseClient = null, options = {}) {
 	const normalizedUserId =
 		typeof userId === 'string' && userId.trim() ? userId.trim() : null;
 
 	if (
-		initialized &&
-		normalizedUserId === activeUserId &&
-		Boolean(supabaseClient) === Boolean(activeSupabase)
+		shouldSkipLibraryInit({
+			initialized,
+			force: Boolean(options?.force),
+			normalizedUserId,
+			activeUserId,
+			hasSupabase: Boolean(supabaseClient),
+			hadSupabase: Boolean(activeSupabase)
+		})
 	) {
 		return;
 	}
