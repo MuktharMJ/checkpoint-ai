@@ -51,8 +51,23 @@ class CompanionUsage(BaseModel):
     prompt_tokens: int = 0
     completion_tokens: int = 0
     reasoning_tokens: int = 0
+    embedding_tokens: int = 0
     total_tokens: int = 0
     estimated_cost_usd: float = 0.0
+
+
+class CompanionCitation(BaseModel):
+    """Verified source citation derived strictly from retrieved database chunks."""
+
+    chunk_id: str
+    source_id: str
+    title: str
+    section_title: str | None = None
+    chapter_label: str | None = None
+    attribution: str
+    license: str
+    spoiler_level: str
+    similarity: float
 
 
 class CompanionChatResponse(BaseModel):
@@ -63,6 +78,9 @@ class CompanionChatResponse(BaseModel):
     spoiler_mode: Literal["strict", "standard"]
     buffered: bool
     spoiler_check_flagged: bool = False
+    grounding_status: Literal["grounded", "no_match", "unsupported_game", "unavailable"] = "unavailable"
+    grounding_note: str | None = None
+    citations: list[CompanionCitation] = Field(default_factory=list)
     usage: CompanionUsage = Field(default_factory=CompanionUsage)
 
 
