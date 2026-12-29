@@ -166,6 +166,9 @@ async function dispatchTurn(game, thread, snapshot) {
 				model: result.model,
 				incomplete: Boolean(result.incomplete),
 				spoilerFlagged: Boolean(result.spoilerFlagged),
+				groundingStatus: result.groundingStatus ?? null,
+				groundingNote: result.groundingNote ?? null,
+				citations: Array.isArray(result.citations) ? result.citations : [],
 				checkpointSnapshot: snapshot
 			});
 			await libraryStore.commitConversations(appended.conversations, [

@@ -90,6 +90,9 @@ export const CHECKPOINT_LIMITS = {
  * @property {string | null} model
  * @property {boolean} incomplete
  * @property {boolean} spoilerFlagged
+ * @property {string | null} [groundingStatus]
+ * @property {string | null} [groundingNote]
+ * @property {Array<Record<string, any>>} [citations]
  * @property {CheckpointSnapshot | null} checkpointSnapshot
  */
 
@@ -247,6 +250,9 @@ export function normalizeConversationMessage(raw) {
 		model: typeof item.model === 'string' ? item.model : null,
 		incomplete: Boolean(item.incomplete),
 		spoilerFlagged: Boolean(item.spoilerFlagged),
+		groundingStatus: typeof item.groundingStatus === 'string' ? item.groundingStatus : null,
+		groundingNote: typeof item.groundingNote === 'string' ? item.groundingNote : null,
+		citations: Array.isArray(item.citations) ? item.citations : [],
 		checkpointSnapshot: snapshot
 	};
 }
