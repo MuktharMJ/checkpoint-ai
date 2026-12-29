@@ -1,5 +1,5 @@
 <script>
-	import { getContext } from 'svelte';
+	import { getContext, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { fade } from 'svelte/transition';
 	import {
@@ -110,7 +110,7 @@
 	}
 
 	if (typeof window !== 'undefined') {
-		configureAuthProvider(supabase);
+		untrack(() => configureAuthProvider(supabase));
 	}
 
 	$effect(() => {
