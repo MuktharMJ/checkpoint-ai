@@ -382,7 +382,7 @@
 												<span class="text-[var(--mute)]"> · {cite.chapter_label}</span>
 											{/if}
 											<span class="font-mono-meta text-[10px] text-[var(--mute)]">
-												({cite.license} · {Math.round((cite.similarity ?? 0) * 100)}%)
+												({cite.license})
 											</span>
 										</div>
 									{/each}
