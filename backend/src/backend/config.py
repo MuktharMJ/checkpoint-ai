@@ -60,6 +60,11 @@ class Settings:
     supabase_jwks_timeout_seconds: float = 5.0
     supabase_service_role_key: str = ""
     catalog_max_rpm: int = 20
+    embedding_model: str = "openai/text-embedding-3-small"
+    embedding_dimensions: int = 1536
+    embedding_timeout_seconds: float = 20.0
+    embedding_batch_size: int = 16
+    embedding_max_retries: int = 2
 
 
 def get_settings() -> Settings:
@@ -88,4 +93,10 @@ def get_settings() -> Settings:
         supabase_jwks_timeout_seconds=_parse_float("SUPABASE_JWKS_TIMEOUT_SECONDS", 5.0),
         supabase_service_role_key=os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip(),
         catalog_max_rpm=_parse_int("CATALOG_MAX_RPM", 20),
+        embedding_model=os.getenv("EMBEDDING_MODEL", "openai/text-embedding-3-small").strip()
+        or "openai/text-embedding-3-small",
+        embedding_dimensions=_parse_int("EMBEDDING_DIMENSIONS", 1536),
+        embedding_timeout_seconds=_parse_float("EMBEDDING_TIMEOUT_SECONDS", 20.0),
+        embedding_batch_size=_parse_int("EMBEDDING_BATCH_SIZE", 16),
+        embedding_max_retries=_parse_int("EMBEDDING_MAX_RETRIES", 2),
     )

@@ -1,0 +1,101 @@
+[
+  {
+    "igdb_id": 113112,
+    "game_name": "Hades",
+    "source_key": "hades_curated_progression_v1",
+    "title": "Hades — Mechanics & Early Underworld Progression Reference",
+    "source_type": "curated_guide",
+    "source_url": null,
+    "attribution": "Checkpoint AI Curated Game Reference",
+    "license": "CC-BY-4.0",
+    "sections": [
+      {
+        "section_title": "Core Combat & Mirror of Night",
+        "chapter_label": "House of Hades / Core Mechanics",
+        "progression_order": 0,
+        "spoiler_level": "none",
+        "content": "Hades is an action roguelike where each escape attempt builds around an Infernal Arm, Olympian Boons, and permanent upgrades unlocked with Darkness at the Mirror of Night in Zagreus's bedchamber. Prioritizing Death Defiance, Shadow Presence, and Greater Reflex (for an extra Dash) gives the strongest early survivability. Chthonic Keys unlock new weapons and deeper Mirror talents, while Nectar gifted to Olympians and House residents grants Keepsakes you can swap between biomes."
+      },
+      {
+        "section_title": "Tartarus & The First Guardian",
+        "chapter_label": "Biome 1: Tartarus",
+        "progression_order": 10,
+        "spoiler_level": "early",
+        "content": "Tartarus introduces basic armored foes, spike traps, and chamber reward doors. Focus on pairing a high-percentage Attack or Special boon (such as Aphrodite or Artemis) with a status-applying Dash or Cast (such as Athena's Divine Dash for deflecting projectiles). At the end of Tartarus you face Megaera (or one of her Fury sisters); watch for her whip dash windup, circular AoE slam, and ranged projectile bursts, dashing through projectiles rather than away."
+      },
+      {
+        "section_title": "Asphodel & Lava Positioning",
+        "chapter_label": "Biome 2: Asphodel",
+        "progression_order": 20,
+        "spoiler_level": "early",
+        "content": "Asphodel replaces Tartarus's tight stone rooms with open islands surrounded by magma that deals rapid tick damage. Avoid panic-dashing into lava edges and prioritize ranged threats like Gorgons and Wave-Makers early. Before leaving Tartarus, equip a defensive Keepsake like Skelly's Lucky Tooth or Athena's Owl Pendant if your build lacks sustain. At the end of Asphodel, the Bone Hydra anchors in the center while spawning support heads; clear outer heads quickly to drop its invulnerability shield."
+      }
+    ]
+  },
+  {
+    "igdb_id": 119133,
+    "game_name": "Elden Ring",
+    "source_key": "elden_ring_curated_progression_v1",
+    "title": "Elden Ring — Early Lands Between & Progression Reference",
+    "source_type": "curated_guide",
+    "source_url": null,
+    "attribution": "Checkpoint AI Curated Game Reference",
+    "license": "CC-BY-4.0",
+    "sections": [
+      {
+        "section_title": "Sites of Grace, Torrent & Spirit Ashes",
+        "chapter_label": "Core Mechanics",
+        "progression_order": 0,
+        "spoiler_level": "none",
+        "content": "Sites of Grace restore HP, FP, and Flask charges while letting you allocate Flask of Crimson and Cerulean Tears, memorize spells, and level up once Melina grants Torrent. Returning to the Church of Elleh at night after receiving Torrent lets Renna give you the Spirit Calling Bell, enabling Spirit Ash summons whenever the ghostly archway icon appears on the left of the screen. Weapon upgrades via Smithing Stones at an anvil or Roundtable Hold usually boost damage faster than early stat scaling."
+      },
+      {
+        "section_title": "Limgrave, Weeping Peninsula & Stormveil Gate",
+        "chapter_label": "Limgrave & Stormveil",
+        "progression_order": 10,
+        "spoiler_level": "early",
+        "content": "If Margit, the Fell Omen at Stormveil Castle's approach feels overwhelming, explore southern Limgrave and the Weeping Peninsula first. Weeping Peninsula contains Sacred Tears to strengthen Flask healing, Golden Seeds for extra Flask charges, and Castle Morne for early weapon upgrades and runes. Against Margit, avoid rolling early on his delayed overhead cane swings; punish recovery frames after his leaping hammer slam, and consider purchasing Margit's Shackle from Patches in Murkwater Cave for two brief stun windows in phase one."
+      },
+      {
+        "section_title": "Liurnia of the Lakes & Raya Lucaria",
+        "chapter_label": "Liurnia of the Lakes",
+        "progression_order": 20,
+        "spoiler_level": "mid",
+        "content": "North of Stormveil lies Liurnia of the Lakes, where the Academy of Raya Lucaria sits behind a magical seal at the South Raya Lucaria Gate. To enter, retrieve the Academy Glintstone Key guarded by Glintstone Dragon Smarag on a small rocky island west of the academy—you can sprint past on Torrent, grab the key from the corpse behind the dragon, and ride away without fighting. Inside Raya Lucaria, magic-resistant talismans and physical/bleed weapons help against sorcerers."
+      }
+    ]
+  },
+  {
+    "igdb_id": 7331,
+    "game_name": "Uncharted 4: A Thief's End",
+    "source_key": "uncharted4_curated_progression_v1",
+    "title": "Uncharted 4 — Mechanics & Early Chapter Progression Reference",
+    "source_type": "curated_guide",
+    "source_url": null,
+    "attribution": "Checkpoint AI Curated Game Reference",
+    "license": "CC-BY-4.0",
+    "sections": [
+      {
+        "section_title": "Traversal, Grappling & Stealth Basics",
+        "chapter_label": "Core Mechanics",
+        "progression_order": 0,
+        "spoiler_level": "none",
+        "content": "Uncharted 4 expands traversal with Nathan Drake's grappling hook, piton climbing on porous rock surfaces, and tall-grass stealth. Use L3 or your companion's visual cues when a path looks unclear—climbable ledges often feature subtle white chalk or weathered paint marks. In combat encounters, tagging enemies while aiming lets you track patrols through tall grass, and vertical takedowns from ledges or rope swings quickly thin out armored guards."
+      },
+      {
+        "section_title": "Chapters 1–5: Early Flashbacks, Salvage & Rossi Estate",
+        "chapter_label": "Chapters 1–5",
+        "progression_order": 10,
+        "spoiler_level": "early",
+        "content": "The opening chapters introduce boat navigation, underwater salvage in Chapter 3 (follow the orange buoy tether and use the salvage crate winch to clear debris), and the Rossi Estate auction infiltration in Italy. During the Rossi Estate sequence, stick to exterior ledges and wine-cellar cover, coordinate with Sam and Sully on fuse boxes and power rooms, and use stealth takedowns along the courtyard balconies before the alarm escalates."
+      },
+      {
+        "section_title": "Chapters 6–10: Scotland & Madagascar Exploration",
+        "chapter_label": "Chapters 6–10",
+        "progression_order": 20,
+        "spoiler_level": "early",
+        "content": "In Scotland's St. Dismas Cathedral, several puzzle rooms rely on aligning cross shadows or rotating bucket mechanisms with Sam's assistance—check Drake's journal (touchpad) whenever symbol clues appear. By Chapter 10 in Madagascar, the 4x4 jeep opens wide traversal zones with winch puzzles: wrap the winch cable around sturdy trees or wooden bridge supports to pull the jeep up muddy slopes and tear down wooden barricades blocking tower ruins."
+      }
+    ]
+  }
+]
