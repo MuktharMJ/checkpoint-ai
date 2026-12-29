@@ -48,7 +48,7 @@ async def companion_chat(
 
                 yield f"event: delta\ndata: {json.dumps({'content': result.content, 'spoiler_check_flagged': result.spoiler_check_flagged}, ensure_ascii=True)}\n\n"
                 yield f"event: usage\ndata: {json.dumps(result.usage.model_dump(), ensure_ascii=True)}\n\n"
-                yield f"event: done\ndata: {json.dumps({'finish_reason': 'stop', 'model': result.model, 'buffered': True}, ensure_ascii=True)}\n\n"
+                yield f"event: done\ndata: {json.dumps({'finish_reason': 'stop', 'model': result.model, 'buffered': True, 'grounding_status': result.grounding_status, 'grounding_note': result.grounding_note, 'citations': [c.model_dump() for c in result.citations]}, ensure_ascii=True)}\n\n"
 
             return StreamingResponse(
                 _strict_sse(),

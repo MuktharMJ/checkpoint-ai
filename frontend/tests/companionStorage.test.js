@@ -283,3 +283,43 @@ test('parses fragmented SSE chunks and handles cancellation, empty responses, an
 		{ name: 'AbortError' }
 	);
 });
+
+test('sendCompanionChat and appendMessageToThread preserve verified citations and grounding status', async () => {
+	const encoder = new TextEncoder();
+	const stream = new ReadableStream({
+		start(controller) {
+			controller.enqueue(
+				encoder.encode(
+					'event: delta\ndata: {"content":"Focus on Death Defiance."}\n\n' +
+						'event: done\ndata: {"finish_reason":"stop","model":"openrouter/free","grounding_status":"grounded","grounding_note":"Grounded in 1 section","citations":[{"chunk_id":"chk-1","source_id":"src-1","title":"Hades Guide","section_title":"Mirror of Night","chapter_label":"Core","attribution":"Checkpoint AI","license":"CC-BY-4.0","spoiler_level":"none","similarity":0.91}]}\n\n'
+				)
+			);
+			controller.close();
+		}
+	});
+
+	const res = await sendCompanionChat(
+		{ game: { id: 113112 }, messages: [{ role: 'user', content: 'Mirror tips?' }] },
+		{
+			fetchFn: async () =>
+				new Response(stream, {
+					status: 200,
+					headers: { 'Content-Type': 'text/event-stream' }
+				})
+		}
+	);
+	assert.equal(res.groundingStatus, 'grounded');
+	assert.equal(res.citations.length, 1);
+	assert.equal(res.citations[0].chunk_id, 'chk-1');
+
+	const appended = appendMessageToThread({}, 113112, {
+		role: 'assistant',
+		content: res.content,
+		model: res.model,
+		groundingStatus: res.groundingStatus,
+		groundingNote: res.groundingNote,
+		citations: res.citations
+	});
+	assert.equal(appended.message.groundingStatus, 'grounded');
+	assert.equal(appended.message.citations[0].section_title, 'Mirror of Night');
+});

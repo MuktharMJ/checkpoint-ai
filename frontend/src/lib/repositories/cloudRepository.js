@@ -86,7 +86,7 @@ export async function loadCloudState(supabase, userId) {
 				supabase
 					.from('conversation_messages')
 					.select(
-						'id, conversation_id, user_id, client_id, role, content, model, incomplete, spoiler_flagged, checkpoint_snapshot, created_at'
+						'id, conversation_id, user_id, client_id, role, content, model, incomplete, spoiler_flagged, grounding_status, grounding_note, citations, checkpoint_snapshot, created_at'
 					)
 					.eq('user_id', userId)
 					.order('created_at', { ascending: true })
@@ -172,6 +172,9 @@ export async function loadCloudState(supabase, userId) {
 			model: msg.model ?? null,
 			incomplete: Boolean(msg.incomplete),
 			spoilerFlagged: Boolean(msg.spoiler_flagged),
+			groundingStatus: msg.grounding_status ?? null,
+			groundingNote: msg.grounding_note ?? null,
+			citations: Array.isArray(msg.citations) ? msg.citations : [],
 			checkpointSnapshot: msg.checkpoint_snapshot ?? null
 		};
 		thread.messages.push(mapped);
@@ -371,6 +374,9 @@ export async function appendConversationMessageCloud(supabase, userId, input) {
 			model: input.message.model,
 			incomplete: Boolean(input.message.incomplete),
 			spoiler_flagged: Boolean(input.message.spoilerFlagged),
+			grounding_status: input.message.groundingStatus ?? null,
+			grounding_note: input.message.groundingNote ?? null,
+			citations: Array.isArray(input.message.citations) ? input.message.citations : [],
 			checkpoint_snapshot: input.message.checkpointSnapshot,
 			created_at: input.message.createdAt
 		},

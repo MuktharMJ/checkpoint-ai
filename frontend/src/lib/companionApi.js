@@ -111,11 +111,24 @@ export async function sendCompanionChat(payload, options = {}) {
 		}
 		onDelta?.(text, { spoilerFlagged: Boolean(data.spoiler_check_flagged) });
 		if (data.usage) onUsage?.(data.usage);
-		onDone?.({ model: data.model ?? null, buffered: Boolean(data.buffered) });
+		const citations = Array.isArray(data.citations) ? data.citations : [];
+		const groundingStatus =
+			typeof data.grounding_status === 'string' ? data.grounding_status : null;
+		const groundingNote = typeof data.grounding_note === 'string' ? data.grounding_note : null;
+		onDone?.({
+			model: data.model ?? null,
+			buffered: Boolean(data.buffered),
+			grounding_status: groundingStatus,
+			grounding_note: groundingNote,
+			citations
+		});
 		return {
 			content: text,
 			model: data.model ?? null,
 			spoilerFlagged: Boolean(data.spoiler_check_flagged),
+			groundingStatus,
+			groundingNote,
+			citations,
 			usage: data.usage ?? null,
 			incomplete: false
 		};
@@ -131,6 +144,9 @@ export async function sendCompanionChat(payload, options = {}) {
 	let fullContent = '';
 	let finalModel = /** @type {string | null} */ (null);
 	let spoilerFlagged = false;
+	let finalGroundingStatus = /** @type {string | null} */ (null);
+	let finalGroundingNote = /** @type {string | null} */ (null);
+	let finalCitations = /** @type {Array<Record<string, any>>} */ ([]);
 	let finalUsage = /** @type {Record<string, any> | null} */ (null);
 	let receivedDone = false;
 	let streamErrorDetail = /** @type {string | null} */ (null);
@@ -159,6 +175,15 @@ export async function sendCompanionChat(payload, options = {}) {
 					if (typeof evt.data.model === 'string') {
 						finalModel = evt.data.model;
 					}
+					if (typeof evt.data.grounding_status === 'string') {
+						finalGroundingStatus = evt.data.grounding_status;
+					}
+					if (typeof evt.data.grounding_note === 'string') {
+						finalGroundingNote = evt.data.grounding_note;
+					}
+					if (Array.isArray(evt.data.citations)) {
+						finalCitations = evt.data.citations;
+					}
 					onDone?.(evt.data);
 				} else if (evt.event === 'error') {
 					streamErrorDetail =
@@ -180,6 +205,15 @@ export async function sendCompanionChat(payload, options = {}) {
 				} else if (evt.event === 'done') {
 					receivedDone = true;
 					if (typeof evt.data.model === 'string') finalModel = evt.data.model;
+					if (typeof evt.data.grounding_status === 'string') {
+						finalGroundingStatus = evt.data.grounding_status;
+					}
+					if (typeof evt.data.grounding_note === 'string') {
+						finalGroundingNote = evt.data.grounding_note;
+					}
+					if (Array.isArray(evt.data.citations)) {
+						finalCitations = evt.data.citations;
+					}
 					onDone?.(evt.data);
 				} else if (evt.event === 'error') {
 					streamErrorDetail =
@@ -199,6 +233,9 @@ export async function sendCompanionChat(payload, options = {}) {
 			content: fullContent,
 			model: finalModel,
 			spoilerFlagged,
+			groundingStatus: finalGroundingStatus,
+			groundingNote: finalGroundingNote,
+			citations: finalCitations,
 			usage: finalUsage,
 			incomplete: true,
 			error: streamErrorDetail
@@ -213,6 +250,9 @@ export async function sendCompanionChat(payload, options = {}) {
 		content: fullContent,
 		model: finalModel,
 		spoilerFlagged,
+		groundingStatus: finalGroundingStatus,
+		groundingNote: finalGroundingNote,
+		citations: finalCitations,
 		usage: finalUsage,
 		incomplete: !receivedDone
 	};

@@ -315,6 +315,21 @@
 										Spoiler Guardrail
 									</span>
 								{/if}
+								{#if msg.groundingStatus === 'grounded'}
+									<span
+										title="Curated reference excerpts were retrieved for context; individual generated claims are not independently verified."
+										class="font-mono-meta text-[10px] px-1.5 py-0.5 border border-emerald-500/40 bg-emerald-500/10 text-emerald-500"
+									>
+										Sources Retrieved
+									</span>
+								{:else if msg.groundingStatus}
+									<span
+										title="No curated reference excerpts matched; response relies on general model knowledge."
+										class="font-mono-meta text-[10px] px-1.5 py-0.5 border border-[var(--line)] text-[var(--mute)]"
+									>
+										General Knowledge
+									</span>
+								{/if}
 								{#if msg.incomplete}
 									<span class="font-mono-meta text-[10px] px-1.5 py-0.5 border border-rose-500/40 bg-rose-500/10 text-rose-500">
 										Interrupted
@@ -353,6 +368,31 @@
 						</div>
 
 						<SafeMarkdown content={msg.content} />
+
+						{#if (msg.citations?.length ?? 0) > 0}
+							<div class="pt-2 border-t border-[var(--line)]/60 space-y-1.5">
+								<p class="font-mono-meta text-[10px] uppercase tracking-wider text-[var(--mute)]">
+									Retrieved Reference Sources
+								</p>
+								<div class="flex flex-wrap gap-1.5">
+									{#each msg.citations ?? [] as cite (cite.chunk_id)}
+										<div class="text-[11px] px-2 py-1 border border-[var(--line)] bg-[var(--panel)]/60 text-[var(--ink)]">
+											<span class="font-medium">{cite.section_title || cite.title}</span>
+											{#if cite.chapter_label}
+												<span class="text-[var(--mute)]"> · {cite.chapter_label}</span>
+											{/if}
+											<span class="font-mono-meta text-[10px] text-[var(--mute)]">
+												({cite.license} · {Math.round((cite.similarity ?? 0) * 100)}%)
+											</span>
+										</div>
+									{/each}
+								</div>
+							</div>
+						{:else if msg.groundingStatus && msg.groundingStatus !== 'grounded' && msg.groundingNote}
+							<p class="pt-2 border-t border-[var(--line)]/60 text-[11px] text-[var(--mute)]">
+								{msg.groundingNote}
+							</p>
+						{/if}
 					</article>
 				{/if}
 			{/each}

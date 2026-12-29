@@ -9,8 +9,10 @@ from backend.auth import SupabaseJWTVerifier
 from backend.config import Settings, get_settings
 from backend.routers.companion import router as companion_router
 from backend.routers.games import router as games_router
+from backend.services.embeddings import OpenRouterEmbeddingService
 from backend.services.igdb import IGDBService
 from backend.services.openrouter import OpenRouterService
+from backend.services.rag_retrieval import RagRetrievalService
 from backend.services.supabase_catalog import SupabaseCatalogService
 
 
@@ -30,10 +32,20 @@ def create_app(
         owned_openrouter = openrouter_service is None
         owned_verifier = jwt_verifier is None
         owned_catalog = catalog_service is None
+        owned_embeddings = openrouter_service is None
+        owned_rag = openrouter_service is None
+
+        embedding_svc = OpenRouterEmbeddingService(resolved_settings) if owned_embeddings else None
+        rag_svc = (
+            RagRetrievalService(resolved_settings, embedding_svc)
+            if owned_rag and embedding_svc is not None
+            else None
+        )
 
         application.state.igdb_service = igdb_service or IGDBService(resolved_settings)
         application.state.openrouter_service = openrouter_service or OpenRouterService(
-            resolved_settings
+            resolved_settings,
+            rag_service=rag_svc,
         )
         application.state.jwt_verifier = jwt_verifier or SupabaseJWTVerifier(resolved_settings)
         application.state.catalog_service = catalog_service or SupabaseCatalogService(
@@ -46,6 +58,10 @@ def create_app(
                 await application.state.igdb_service.close()
             if owned_openrouter:
                 await application.state.openrouter_service.close()
+            if rag_svc is not None:
+                await rag_svc.close()
+            if embedding_svc is not None:
+                await embedding_svc.close()
             if owned_verifier:
                 await application.state.jwt_verifier.close()
             if owned_catalog:

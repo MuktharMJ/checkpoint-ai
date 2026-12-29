@@ -80,15 +80,18 @@ export function createCheckpointSnapshot(checkpoint) {
  *   model?: string | null,
  *   incomplete?: boolean,
  *   spoilerFlagged?: boolean,
+ *   groundingStatus?: string | null,
+ *   groundingNote?: string | null,
+ *   citations?: Array<Record<string, any>>,
  *   checkpointSnapshot?: CheckpointSnapshot | null,
  *   createdAt?: string
  * }} input
- * @returns {{ conversations: Record<string, ConversationThread>, message: ConversationMessage }}
+ * @returns {{ conversations: Record<string, ConversationThread>, message: any }}
  */
 export function appendMessageToThread(conversations, gameId, input) {
 	const thread = getThreadForGame(conversations, gameId);
 	const existingIds = new Set(thread.messages.map((m) => m.id));
-	/** @type {ConversationMessage} */
+	/** @type {any} */
 	const message = {
 		id: generateMessageId(existingIds),
 		role: input.role,
@@ -97,6 +100,9 @@ export function appendMessageToThread(conversations, gameId, input) {
 		model: input.model ?? null,
 		incomplete: Boolean(input.incomplete),
 		spoilerFlagged: Boolean(input.spoilerFlagged),
+		groundingStatus: input.groundingStatus ?? null,
+		groundingNote: input.groundingNote ?? null,
+		citations: Array.isArray(input.citations) ? input.citations : [],
 		checkpointSnapshot: input.checkpointSnapshot ?? null
 	};
 

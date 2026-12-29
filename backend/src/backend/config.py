@@ -65,6 +65,9 @@ class Settings:
     embedding_timeout_seconds: float = 20.0
     embedding_batch_size: int = 16
     embedding_max_retries: int = 2
+    rag_top_k: int = 3
+    rag_similarity_threshold: float = 0.25
+    rag_timeout_seconds: float = 6.0
 
 
 def get_settings() -> Settings:
@@ -99,4 +102,7 @@ def get_settings() -> Settings:
         embedding_timeout_seconds=_parse_float("EMBEDDING_TIMEOUT_SECONDS", 20.0),
         embedding_batch_size=_parse_int("EMBEDDING_BATCH_SIZE", 16),
         embedding_max_retries=_parse_int("EMBEDDING_MAX_RETRIES", 2),
+        rag_top_k=min(10, _parse_int("RAG_TOP_K", 3)),
+        rag_similarity_threshold=min(1.0, max(0.0, float(os.getenv("RAG_SIMILARITY_THRESHOLD", "0.25") or "0.25"))),
+        rag_timeout_seconds=_parse_float("RAG_TIMEOUT_SECONDS", 6.0),
     )
