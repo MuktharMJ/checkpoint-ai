@@ -109,6 +109,34 @@ cd ..\backend
 uv run pytest -v
 ```
 
+## RAG Architecture & Evaluation (Sprint 08)
+
+- **Vector Storage & Retrieval:** `supabase/migrations/0003_rag_knowledge_pgvector.sql`, `0004_fix_rag_rpc_ambiguity.sql`, and `0005_rag_semantic_retrieval_rpc.sql` store `1536`-dimension `openai/text-embedding-3-small` embeddings in `public.knowledge_chunks` with HNSW cosine indexing, composite `(source_id, igdb_id)` integrity, and `service_role`-only access via `public.match_knowledge_chunks(...)`.
+- **Spoiler-Aware Grounding:** `backend/src/backend/services/rag_retrieval.py` deterministically maps player checkpoints to `max_progression_order` and `allowed_spoiler_levels` (defaulting ambiguous/missing checkpoints to `0` / `['none']`), injects retrieved excerpts inside randomized untrusted-context delimiters, and emits DB-verified citations persisted in `public.conversation_messages`.
+
+### Reproducible Evaluation Commands
+
+```powershell
+# Offline deterministic boundary & dataset check (zero API cost)
+cd backend
+uv run python -m backend.services.rag_eval --mode deterministic
+
+# Live 24-case retrieval + representative A/B generation evaluation (budget-capped)
+uv run python -m backend.services.rag_eval --mode live --budget-usd 0.02
+```
+
+### Measured Live Evaluation Results (`$0.00000544` Total Cost)
+
+- **Dataset:** `backend/data/rag_eval_dataset.json` (`24` cases across Hades `113112`, Elden Ring `119133`, Uncharted 4 `7331`, and unsupported/irrelevant/injection/out-of-coverage cases).
+- **Deterministic Retrieval Metrics:** Progression boundary accuracy `1.0` (`24/24`), avg retrieval precision `0.7262`, avg retrieval recall `0.9286`, citation validity `1.0`, spoiler leakage `0.0`, abstention accuracy `0.5714` (`4/7` — all unsupported/off-topic queries abstained, while 3 same-game out-of-coverage queries matched earlier same-game chunks above the `0.25` similarity threshold).
+- **A/B Generation Subset (`openrouter/free`):** `rag_enabled` achieved `3/3` heuristic keyword hits on supported games with `0` spoiler leaks (`rag_disabled`: `1/3`, plus `1` `empty_response` on GTA V). Note: `openrouter/free` routed dynamically across multiple free models (`nvidia/nemotron-3.5-super-vl:free`, `recursive/flint-v1.1:free`, `particle-ai/particle-1:free`, `liquid/lfm-3-1.7b:free`), and keyword hits are deterministic heuristics rather than human-reviewed factual accuracy.
+
+### Known RAG Limitations
+
+- The curated corpus contains `9` chunks across `3` games; unsupported titles fall back to `General Knowledge`.
+- Nonlinear progression mapping (`Hades`, `Elden Ring`) uses conservative keyword matching over checkpoint fields and restricts ambiguous checkpoints to spoiler-free mechanics (`progression_order = 0`).
+- Same-game queries outside curated chapter coverage can still retrieve earlier chunks above `0.25` cosine similarity; `Sources Retrieved` indicates retrieved context rather than claim-level fact-checking.
+
 ## Security Guarantees & Production Prerequisites
 
 - **Verified guarantees:** FastAPI ES256-only JWKS verification (`exp`/`iss`/`aud`/`sub`/`role`), RLS + composite ownership FKs across all 7 PostgreSQL tables, server-verified `getUser()` route guards, session-bound HMAC recovery cookies, XSS-safe Markdown rendering (`0` `{@html}` sinks), and `service_role` isolation on the backend.
