@@ -49,6 +49,7 @@ export const CHECKPOINT_LIMITS = {
  * @property {string | null} slug
  * @property {string | null} cover_url
  * @property {string | null} cover_url_2x
+ * @property {string | null} [artwork_url]
  * @property {string | null} release_date
  * @property {number | null} release_year
  * @property {string[]} genres
@@ -159,6 +160,7 @@ export function normalizeEntry(raw) {
 		slug: typeof item.slug === 'string' ? item.slug : null,
 		cover_url: typeof item.cover_url === 'string' ? item.cover_url : null,
 		cover_url_2x: typeof item.cover_url_2x === 'string' ? item.cover_url_2x : null,
+		artwork_url: typeof item.artwork_url === 'string' ? item.artwork_url : null,
 		release_date: typeof item.release_date === 'string' ? item.release_date : null,
 		release_year: typeof item.release_year === 'number' ? item.release_year : null,
 		genres: Array.isArray(item.genres)

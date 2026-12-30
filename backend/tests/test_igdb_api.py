@@ -252,3 +252,52 @@ def test_search_handles_missing_and_null_category_with_game_type() -> None:
         assert resp.status_code == 200
         names = [item["name"] for item in resp.json()["items"]]
         assert names == ["Hades", "Unclassified Entry"]
+
+
+def test_showcase_endpoint_selects_landscape_artwork_and_caches() -> None:
+    calls = {"igdb": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "id.twitch.tv":
+            return httpx.Response(200, json={"access_token": "tok", "expires_in": 3600})
+        if request.url.host == "api.igdb.com":
+            calls["igdb"] += 1
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": 119133,
+                        "name": "Elden Ring",
+                        "cover": {"image_id": "co4jni"},
+                        "artworks": [
+                            {"image_id": "ar_tall", "width": 800, "height": 1200},
+                            {"image_id": "ar_wide", "width": 1920, "height": 1080},
+                        ],
+                    },
+                    {
+                        "id": 7331,
+                        "name": "Uncharted 4: A Thief's End",
+                        "cover": {"image_id": "co1r7h"},
+                        "artworks": [{"image_id": "ar_wide2", "width": 1600, "height": 900}],
+                    },
+                ],
+            )
+        return httpx.Response(404)
+
+    settings = _make_settings()
+    async_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    service = IGDBService(settings=settings, http_client=async_client, min_request_interval=0.0)
+    app = create_app(settings=settings, igdb_service=service)
+
+    with TestClient(app) as client:
+        r1 = client.get("/api/games/showcase")
+        assert r1.status_code == 200
+        items = r1.json()
+        assert [g["id"] for g in items] == [7331, 119133]
+        assert items[0]["artwork_url"] == "https://images.igdb.com/igdb/image/upload/t_1080p/ar_wide2.jpg"
+        assert items[1]["artwork_url"] == "https://images.igdb.com/igdb/image/upload/t_1080p/ar_wide.jpg"
+
+        r2 = client.get("/api/games/showcase")
+        assert r2.status_code == 200
+        assert calls["igdb"] == 1
+

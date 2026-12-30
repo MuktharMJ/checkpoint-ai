@@ -106,6 +106,7 @@ export async function fetchHealth(fetchFn = fetch) {
  * @property {PlatformInfo[]} platforms
  * @property {string | null} cover_url
  * @property {string | null} cover_url_2x
+ * @property {string | null} [artwork_url]
  * @property {string | null} igdb_url
  */
 
@@ -190,4 +191,22 @@ export async function syncGameCatalog(igdbId, options = {}) {
 	}
 
 	return response.json();
+}
+
+/**
+ * Fetch curated canonical IGDB covers and landscape promotional art for public showcase.
+ * Fails gracefully (returns empty array) when backend or IGDB credentials are offline.
+ * @param {{ signal?: AbortSignal, fetchFn?: typeof fetch }} [options]
+ * @returns {Promise<GameSummary[]>}
+ */
+export async function fetchShowcaseGames(options = {}) {
+	const { signal, fetchFn = fetch } = options;
+	try {
+		const response = await fetchFn(`${getApiBaseUrl()}/api/games/showcase`, { signal });
+		if (!response.ok) return [];
+		const data = await response.json();
+		return Array.isArray(data) ? data : [];
+	} catch {
+		return [];
+	}
 }
