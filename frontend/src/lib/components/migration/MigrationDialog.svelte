@@ -62,7 +62,7 @@
 	<div class="p-6 space-y-5">
 		<div class="flex items-start justify-between gap-4 pb-3 border-b border-[var(--line)]">
 			<div class="space-y-1">
-				<div class="flex items-center gap-2 font-mono-meta text-[11px] uppercase tracking-wider text-[var(--v)]">
+				<div class="flex items-center gap-2 text-xs text-[var(--v)]">
 					<Database class="w-3.5 h-3.5" />
 					<span>Cloud Migration Preview</span>
 				</div>
@@ -89,8 +89,8 @@
 			>
 				<AlertTriangle class="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
 				<span>
-					There are {pendingSyncCount} pending cloud sync operations. Resolve or retry pending sync
-					before starting migration.
+					There are {pendingSyncCount} pending cloud sync operations. Resolve or retry pending sync before
+					starting migration.
 				</span>
 			</div>
 		{/if}
@@ -98,20 +98,24 @@
 		{#if preview && bundle}
 			<div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
 				<div class="p-3 border border-[var(--line)] bg-[var(--bg)]">
-					<div class="font-mono-meta text-[10px] uppercase text-[var(--mute)]">Games</div>
+					<div class="text-xs uppercase text-[var(--mute)]">Games</div>
 					<div class="text-base font-semibold">{preview.counts.games}</div>
 				</div>
 				<div class="p-3 border border-[var(--line)] bg-[var(--bg)]">
-					<div class="font-mono-meta text-[10px] uppercase text-[var(--mute)]">Checkpoints</div>
+					<div class="text-xs uppercase text-[var(--mute)]">Checkpoints</div>
 					<div class="text-base font-semibold">{preview.counts.checkpoints}</div>
 				</div>
 				<div class="p-3 border border-[var(--line)] bg-[var(--bg)]">
-					<div class="font-mono-meta text-[10px] uppercase text-[var(--mute)]">Messages</div>
+					<div class="text-xs uppercase text-[var(--mute)]">Messages</div>
 					<div class="text-base font-semibold">{preview.counts.messages}</div>
 				</div>
 				<div class="p-3 border border-[var(--line)] bg-[var(--bg)]">
-					<div class="font-mono-meta text-[10px] uppercase text-[var(--mute)]">Conflicts</div>
-					<div class="text-base font-semibold {preview.counts.conflictCount > 0 ? 'text-amber-500' : ''}">
+					<div class="text-xs uppercase text-[var(--mute)]">Conflicts</div>
+					<div
+						class="text-base font-semibold {preview.counts.conflictCount > 0
+							? 'text-amber-500'
+							: ''}"
+					>
 						{preview.counts.conflictCount}
 					</div>
 				</div>
@@ -119,20 +123,22 @@
 
 			<div class="text-xs text-[var(--mute)] space-y-1">
 				<p class="m-0">
-					Sources detected: <span class="font-mono-meta text-[var(--ink)]">{bundle.sources.join(', ')}</span>
+					Sources detected: <span class="text-[var(--ink)]">{bundle.sources.join(', ')}</span>
 				</p>
 				<p class="m-0">
-					To import: <strong class="text-[var(--ink)]">{preview.counts.importCount}</strong> · Already
-					synced: <strong class="text-[var(--ink)]">{preview.counts.skipCount}</strong>
+					To import: <strong class="text-[var(--ink)]">{preview.counts.importCount}</strong> ·
+					Already synced: <strong class="text-[var(--ink)]">{preview.counts.skipCount}</strong>
 					{#if preview.counts.skippedMalformed > 0}
-						· Skipped malformed: <strong class="text-amber-500">{preview.counts.skippedMalformed}</strong>
+						· Skipped malformed: <strong class="text-amber-500">
+							{preview.counts.skippedMalformed}
+						</strong>
 					{/if}
 				</p>
 			</div>
 
 			{#if preview.counts.conflictCount > 0 && !result?.ok}
 				<div class="space-y-2.5 p-3.5 border border-[var(--line)] bg-[var(--bg)]">
-					<p class="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--ink)] m-0">
+					<p class="text-xs text-[var(--ink)] m-0">
 						Conflict Resolution ({preview.counts.conflictCount})
 					</p>
 					<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -148,7 +154,7 @@
 								: 'border-[var(--line)] text-[var(--mute)]'}"
 						>
 							<div class="font-semibold">Keep cloud records</div>
-							<div class="text-[11px] opacity-85">Recommended. Never overwrites cloud data.</div>
+							<div class="text-xs opacity-85">Recommended. Never overwrites cloud data.</div>
 						</button>
 						<button
 							type="button"
@@ -159,7 +165,7 @@
 								: 'border-[var(--line)] text-[var(--mute)]'}"
 						>
 							<div class="font-semibold">Replace with local</div>
-							<div class="text-[11px] opacity-85">Overwrites matching cloud fields safely.</div>
+							<div class="text-xs opacity-85">Overwrites matching cloud fields safely.</div>
 						</button>
 					</div>
 
@@ -183,14 +189,16 @@
 
 		{#if running && progress}
 			<div class="space-y-2 p-3 border border-[var(--v)]/40 bg-[var(--bg)] text-xs">
-				<div class="flex items-center justify-between font-mono-meta">
+				<div class="flex items-center justify-between">
 					<span>{progress.label}</span>
 					<span>{progress.completed}/{progress.total}</span>
 				</div>
 				<div class="h-1.5 w-full bg-[var(--line)] overflow-hidden">
 					<div
 						class="h-full bg-[var(--v)] transition-all"
-						style="width: {progress.total > 0 ? Math.round((progress.completed / progress.total) * 100) : 100}%"
+						style="width: {progress.total > 0
+							? Math.round((progress.completed / progress.total) * 100)
+							: 100}%"
 					></div>
 				</div>
 			</div>
@@ -206,9 +214,9 @@
 					<div>
 						<p class="font-semibold m-0">Migration verified in PostgreSQL</p>
 						<p class="text-[var(--mute)] m-0">
-							Imported: {result.summary?.imported ?? 0} · Skipped: {result.summary?.skipped ?? 0} ·
-							Preserved cloud conflicts: {result.summary?.conflicted ?? 0}. Your original local
-							data remains untouched.
+							Imported: {result.summary?.imported ?? 0} · Skipped: {result.summary?.skipped ?? 0} · Preserved
+							cloud conflicts: {result.summary?.conflicted ?? 0}. Your original local data remains
+							untouched.
 						</p>
 					</div>
 				</div>
@@ -222,7 +230,7 @@
 						<p class="font-semibold m-0">Migration paused with errors</p>
 						<p class="m-0 text-[var(--mute)]">{result.error}</p>
 						{#if result.summary}
-							<p class="m-0 font-mono-meta text-[11px]">
+							<p class="m-0 text-xs">
 								Imported: {result.summary.imported} · Failed: {result.summary.failed}
 							</p>
 						{/if}
@@ -231,10 +239,11 @@
 			{/if}
 		{/if}
 
-		<p class="flex items-start gap-2 text-[11px] text-[var(--mute)] m-0">
+		<p class="flex items-start gap-2 text-xs text-[var(--mute)] m-0">
 			<ShieldCheck class="w-3.5 h-3.5 text-[var(--v)] shrink-0 mt-0.5" />
 			<span>
-				Original local records (`v1`, `v2`, `v3`) and backups are preserved untouched on this device.
+				Original local records (`v1`, `v2`, `v3`) and backups are preserved untouched on this
+				device.
 			</span>
 		</p>
 
@@ -243,7 +252,7 @@
 				<button
 					type="button"
 					onclick={onClose}
-					class="px-4 py-2 bg-[var(--ink)] text-[var(--bg)] text-xs font-semibold uppercase tracking-wider cursor-pointer"
+					class="px-4 py-2 bg-[var(--ink)] text-[var(--bg)] text-xs font-semibold cursor-pointer"
 				>
 					Done
 				</button>
@@ -252,7 +261,7 @@
 					type="button"
 					disabled={running}
 					onclick={onClose}
-					class="px-3.5 py-2 border border-[var(--line)] bg-[var(--bg)] text-xs font-semibold uppercase tracking-wider text-[var(--ink)] hover:border-[var(--v)] cursor-pointer disabled:opacity-50"
+					class="px-3.5 py-2 border border-[var(--line)] bg-[var(--bg)] text-xs font-semibold text-[var(--ink)] hover:border-[var(--v)] cursor-pointer disabled:opacity-50"
 				>
 					Cancel
 				</button>
@@ -262,7 +271,7 @@
 						pendingSyncCount > 0 ||
 						(strategy === 'replace_local' && !confirmReplaceChecked)}
 					onclick={() => onStart(strategy === 'replace_local' ? confirmReplaceChecked : true)}
-					class="px-4 py-2 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+					class="px-4 py-2 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
 				>
 					{running ? 'Importing...' : result && !result.ok ? 'Resume import' : 'Import to cloud'}
 				</button>

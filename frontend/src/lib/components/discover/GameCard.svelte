@@ -7,10 +7,11 @@
 	 * @type {{
 	 *   game: import('#lib/api.js').GameSummary,
 	 *   selected?: boolean,
+	 *   mode?: 'search' | 'library' | 'recent',
 	 *   onSelect: (game: import('#lib/api.js').GameSummary) => void
 	 * }}
 	 */
-	let { game, selected = false, onSelect } = $props();
+	let { game, selected = false, mode = 'search', onSelect } = $props();
 
 	const libraryEntry = $derived(libraryStore.getGame(game.id));
 </script>

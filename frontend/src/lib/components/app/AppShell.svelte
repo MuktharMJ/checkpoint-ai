@@ -1,20 +1,9 @@
 <script>
 	import { getContext, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { fade } from 'svelte/transition';
-	import {
-		ArrowLeft,
-		ChevronUp,
-		Compass,
-		LayoutGrid,
-		Library,
-		LogOut,
-		Menu,
-		MessageSquare,
-		Moon,
-		Sun,
-		X
-	} from '@lucide/svelte';
+	import Brand from '../Brand.svelte';
+	import ThemeToggle from '../ThemeToggle.svelte';
+	import { ArrowLeft, Compass, LayoutGrid, Library, LogOut, AudioLines, X } from '@lucide/svelte';
 	import { formatAccountDisplay } from '#lib/auth/redirects.js';
 	import { setAuthTokenProvider } from '#lib/api.js';
 	import {
@@ -42,11 +31,6 @@
 	 */
 	let { user = null, profile = null, supabase = null, children } = $props();
 
-	const theme = getContext('theme');
-
-	let mobileMenuOpen = $state(false);
-	let accountMenuOpen = $state(false);
-
 	/** @type {Awaited<ReturnType<typeof detectLocalMigrationBundle>> | null} */
 	let migrationBundle = $state(null);
 	/** @type {'keep_cloud' | 'replace_local'} */
@@ -61,6 +45,7 @@
 	let migrationResult = $state(null);
 	let migrationRunSeq = 0;
 
+	const theme = getContext('theme');
 	const migrationPreview = $derived(
 		migrationBundle
 			? buildMigrationPreview(
@@ -205,7 +190,7 @@
 	const navItems = [
 		{ href: '/dashboard', label: 'Overview', icon: LayoutGrid },
 		{ href: '/library', label: 'Library', icon: Library },
-		{ href: '/companion', label: 'Companion', icon: MessageSquare },
+		{ href: '/companion', label: 'Companion', icon: AudioLines },
 		{ href: '/discover', label: 'Discover', icon: Compass }
 	];
 
@@ -215,92 +200,46 @@
 	function isActive(href) {
 		return page.url.pathname === href || page.url.pathname.startsWith(`${href}/`);
 	}
-
-	function closeMenu() {
-		mobileMenuOpen = false;
-	}
-
-	$effect(() => {
-		if (!mobileMenuOpen) return;
-
-		const previousOverflow = document.documentElement.style.overflow;
-		document.documentElement.style.overflow = 'hidden';
-
-		return () => {
-			document.documentElement.style.overflow = previousOverflow;
-		};
-	});
-
-	/**
-	 * @param {KeyboardEvent} event
-	 */
-	function handleWindowKeydown(event) {
-		if (event.key === 'Escape') {
-			if (mobileMenuOpen) closeMenu();
-			if (accountMenuOpen) accountMenuOpen = false;
-		}
-	}
 </script>
 
-<svelte:window onkeydown={handleWindowKeydown} />
+<div class="app-shell-theme shell">
+	<a class="skip" href="#main">Skip to content</a>
 
-<div class="app-shell-theme font-product min-h-screen bg-[var(--bg)] text-[var(--ink)] flex flex-col lg:flex-row">
-	<!-- Desktop Sidebar (~220px) -->
-	<aside
-		aria-label="Application navigation"
-		class="hidden lg:flex lg:flex-col lg:justify-between w-[220px] shrink-0 border-r border-[var(--line)] bg-[var(--surface)] sticky top-0 h-dvh"
-	>
-		<div class="p-4 space-y-6">
-			<a
-				href="/dashboard"
-				class="flex items-center gap-2.5 px-2.5 py-2 text-sm font-semibold tracking-tight text-[var(--ink)] hover:text-[var(--v)] transition-colors no-underline"
-			>
-				<svg width="12" height="18" viewBox="0 0 14 22" aria-hidden="true" class="shrink-0">
-					<path d="M1 0H13V22L7 16L1 22Z" fill="var(--v)" />
-				</svg>
-				<span>Checkpoint AI</span>
+	<!-- Refined Desktop Sidebar Navigation (restored alongside Codex palette & accessibility) -->
+	<aside class="desktop-sidebar" aria-label="Application navigation">
+		<div class="sidebar-top">
+			<a href="/dashboard" class="sidebar-brand" aria-label="Checkpoint AI overview">
+				<Brand />
 			</a>
-
-			<nav class="space-y-1">
+			<nav aria-label="Main">
 				{#each navItems as item}
-					<a
-						href={item.href}
-						aria-current={isActive(item.href) ? 'page' : undefined}
-						class="flex items-center gap-2.5 px-2.5 py-2 text-sm font-medium rounded transition-colors no-underline {isActive(item.href)
-							? 'bg-[var(--v-soft)] text-[var(--v)]'
-							: 'text-[var(--mute)] hover:text-[var(--ink)] hover:bg-[var(--surface-elevated)]'}"
-					>
-						<item.icon class="w-4 h-4 shrink-0" />
+					<a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>
+						<item.icon size={18} />
 						<span class="flex-1">{item.label}</span>
 						{#if item.href === '/library' && libraryStore.counts.all > 0}
-							<span class="font-mono-meta text-[11px] text-[var(--mute)]">
-								{libraryStore.counts.all}
-							</span>
+							<span class="nav-count">{libraryStore.counts.all}</span>
 						{/if}
 					</a>
 				{/each}
 			</nav>
 		</div>
 
-		<div class="p-4 border-t border-[var(--line)] space-y-2">
+		<div class="sidebar-bottom">
 			{#if user && libraryStore.syncState !== 'idle'}
-				<div class="px-2 py-1.5 border border-[var(--line)] bg-[var(--bg)] flex items-center justify-between gap-2 text-[11px] font-mono-meta">
-					<span class="truncate {libraryStore.syncState === 'error' ? 'text-rose-500' : 'text-[var(--mute)]'}">
-						{#if libraryStore.syncState === 'loading'}
-							Loading cloud...
-						{:else if libraryStore.syncState === 'saving'}
-							Syncing ({libraryStore.pendingCount})...
-						{:else if libraryStore.syncState === 'error'}
-							Sync error ({libraryStore.pendingCount})
-						{:else}
-							Cloud synced
-						{/if}
+				<div class="sync-row" role="status">
+					<span class={libraryStore.syncState === 'error' ? 'sync-err' : 'sync-label'}>
+						{#if libraryStore.syncState === 'loading'}Loading cloud…
+						{:else if libraryStore.syncState === 'saving'}Syncing {libraryStore.pendingCount}…
+						{:else if libraryStore.syncState === 'error'}Sync paused ({libraryStore.pendingCount})
+						{:else}Cloud synced{/if}
 					</span>
 					{#if libraryStore.syncState === 'error'}
 						<button
 							type="button"
-							onclick={() => libraryStore.retryPendingSync()}
-							class="text-[var(--v)] hover:underline uppercase cursor-pointer shrink-0"
+							onclick={() =>
+								libraryStore.pendingCount
+									? libraryStore.retryPendingSync()
+									: libraryStore.init(user?.id, supabase, { force: true })}
 						>
 							Retry
 						</button>
@@ -308,233 +247,77 @@
 				</div>
 			{/if}
 
-			{#if user}
-				<div class="relative">
-					<button
-						type="button"
-						onclick={() => (accountMenuOpen = !accountMenuOpen)}
-						aria-expanded={accountMenuOpen}
-						aria-haspopup="menu"
-						class="w-full flex items-center gap-2.5 px-2 py-2 rounded text-left hover:bg-[var(--surface-elevated)] transition-colors cursor-pointer"
-					>
-						{#if account.avatarUrl}
-							<img
+			<div class="sidebar-account-row">
+				<button
+					type="button"
+					class="sidebar-account-btn"
+					aria-label={account.initials + ' account options'}
+					popovertarget="account"
+				>
+					<span class="avatar" aria-hidden="true">
+						{#if account.avatarUrl}<img
 								src={account.avatarUrl}
-								alt={`${account.name} avatar`}
 								referrerpolicy="no-referrer"
-								class="w-7 h-7 rounded-full object-cover border border-[var(--line)] shrink-0"
-							/>
-						{:else}
-							<span
-								class="w-7 h-7 rounded-full bg-[var(--v-soft)] text-[var(--v)] border border-[var(--line)] flex items-center justify-center font-mono-meta text-[11px] font-semibold shrink-0"
-							>
-								{account.initials}
-							</span>
-						{/if}
-						<span class="min-w-0 flex-1">
-							<span class="block text-xs font-medium text-[var(--ink)] truncate">
-								{account.name}
-							</span>
-							{#if account.email}
-								<span class="block text-[10px] text-[var(--mute)] truncate">
-									{account.email}
-								</span>
-							{/if}
-						</span>
-						<ChevronUp
-							class="w-3.5 h-3.5 text-[var(--mute)] shrink-0 transition-transform {accountMenuOpen
-								? 'rotate-180'
-								: ''}"
-						/>
-					</button>
-
-					{#if accountMenuOpen}
-						<div
-							role="menu"
-							class="mt-1 p-1 border border-[var(--line)] bg-[var(--bg)] space-y-1"
-						>
-							<form method="POST" action="/logout" onsubmit={handleLogoutSubmit}>
-								<button
-									type="submit"
-									role="menuitem"
-									class="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium text-[var(--mute)] hover:text-rose-500 hover:bg-[var(--surface-elevated)] rounded transition-colors cursor-pointer"
-								>
-									<LogOut class="w-3.5 h-3.5" />
-									<span>Sign out</span>
-								</button>
-							</form>
-						</div>
-					{/if}
-				</div>
-			{/if}
-
-			<button
-				type="button"
-				onclick={theme.toggle}
-				class="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-xs font-medium text-[var(--mute)] hover:text-[var(--ink)] hover:bg-[var(--surface-elevated)] rounded transition-colors cursor-pointer"
-			>
-				<span class="flex items-center gap-2">
-					{#if theme.current === 'dark'}
-						<Sun class="w-3.5 h-3.5" />
-						<span>Light mode</span>
-					{:else}
-						<Moon class="w-3.5 h-3.5" />
-						<span>Dark mode</span>
-					{/if}
-				</span>
-			</button>
-
-			<a
-				href="/"
-				class="flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-[var(--mute)] hover:text-[var(--ink)] hover:bg-[var(--surface-elevated)] rounded transition-colors no-underline"
-			>
-				<ArrowLeft class="w-3.5 h-3.5" />
-				<span>Landing page</span>
-			</a>
+								alt=""
+							/>{:else}{account.initials}{/if}
+					</span>
+					<span class="account-meta">
+						<strong>{account.name}</strong>
+						{#if account.email}<small>{account.email}</small>{/if}
+					</span>
+				</button>
+				<ThemeToggle />
+			</div>
 		</div>
 	</aside>
 
-	<!-- Mobile Header -->
-	<header
-		class="lg:hidden sticky top-0 z-30 h-14 px-4 flex items-center justify-between gap-4 border-b border-[var(--line)] bg-[var(--surface)]/95 backdrop-blur-sm"
-	>
-		<a
-			href="/dashboard"
-			class="inline-flex items-center gap-2 text-sm font-semibold tracking-tight text-[var(--ink)] no-underline"
-		>
-			<svg width="11" height="17" viewBox="0 0 14 22" aria-hidden="true">
-				<path d="M1 0H13V22L7 16L1 22Z" fill="var(--v)" />
-			</svg>
-			<span>Checkpoint AI</span>
-		</a>
-
-		<div class="flex items-center gap-2">
-			<button
-				type="button"
-				onclick={theme.toggle}
-				aria-label={theme.current === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-				class="p-2 border border-[var(--line)] rounded text-[var(--mute)] hover:text-[var(--ink)] hover:border-[var(--v)] transition-colors cursor-pointer"
-			>
-				{#if theme.current === 'dark'}
-					<Sun class="w-4 h-4" />
-				{:else}
-					<Moon class="w-4 h-4" />
+	<!-- Mobile Compact Header & Bottom Navigation -->
+	<header class="mobile-header">
+		<div class="wrap bar">
+			<a href="/dashboard"><Brand /></a>
+			<nav class="mobile-nav" aria-label="Mobile navigation">
+				{#each navItems as item}
+					<a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>
+						<item.icon size={18} />{item.label}
+					</a>
+				{/each}
+			</nav>
+			<div class="tools">
+				{#if user && libraryStore.syncState !== 'idle'}
+					<span class="sync" role="status">
+						{#if libraryStore.syncState === 'loading'}Loading…
+						{:else if libraryStore.syncState === 'saving'}Syncing {libraryStore.pendingCount}…
+						{:else if libraryStore.syncState === 'error'}Sync paused
+						{:else}Synced{/if}
+					</span>
 				{/if}
-			</button>
-
-			<button
-				type="button"
-				onclick={() => (mobileMenuOpen = true)}
-				aria-label="Open navigation menu"
-				aria-expanded={mobileMenuOpen}
-				aria-controls="mobile-nav-drawer"
-				class="p-2 border border-[var(--line)] rounded text-[var(--ink)] hover:border-[var(--v)] transition-colors cursor-pointer"
-			>
-				<Menu class="w-4 h-4" />
-			</button>
+				<ThemeToggle />
+				<button
+					class="avatar"
+					aria-label={account.initials + ' account options'}
+					popovertarget="account"
+				>
+					{#if account.avatarUrl}<img
+							src={account.avatarUrl}
+							referrerpolicy="no-referrer"
+							alt=""
+						/>{:else}{account.initials}{/if}
+				</button>
+			</div>
 		</div>
 	</header>
 
-	<!-- Mobile Navigation Drawer -->
-	{#if mobileMenuOpen}
-		<div
-			transition:fade={{ duration: 150 }}
-			id="mobile-nav-drawer"
-			role="dialog"
-			aria-modal="true"
-			aria-label="Mobile navigation"
-			class="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex lg:hidden"
-		>
-			<nav
-				class="w-64 max-w-[80vw] h-dvh bg-[var(--surface)] border-r border-[var(--line)] p-4 flex flex-col justify-between shadow-2xl"
-			>
-				<div class="space-y-6">
-					<div class="flex items-center justify-between pb-3 border-b border-[var(--line)]">
-						<span class="text-sm font-semibold">Checkpoint AI</span>
-						<button
-							type="button"
-							onclick={closeMenu}
-							aria-label="Close navigation menu"
-							class="p-1.5 border border-[var(--line)] rounded text-[var(--mute)] hover:text-[var(--ink)] cursor-pointer"
-						>
-							<X class="w-4 h-4" />
-						</button>
-					</div>
+	<div id="account" popover="auto" class="glass-panel">
+		<strong>{account.name}</strong>
+		{#if account.email}<p>{account.email}</p>{/if}
+		<a href="/"><ArrowLeft size={16} />Back to home</a>
+		<form method="POST" action="/logout" onsubmit={handleLogoutSubmit}>
+			<button><LogOut size={16} />Sign out</button>
+		</form>
+	</div>
 
-					<div class="space-y-1">
-						{#each navItems as item}
-							<a
-								href={item.href}
-								onclick={closeMenu}
-								aria-current={isActive(item.href) ? 'page' : undefined}
-								class="flex items-center gap-2.5 px-2.5 py-2.5 text-sm font-medium rounded transition-colors no-underline {isActive(item.href)
-									? 'bg-[var(--v-soft)] text-[var(--v)]'
-									: 'text-[var(--mute)] hover:text-[var(--ink)] hover:bg-[var(--surface-elevated)]'}"
-							>
-								<item.icon class="w-4 h-4 shrink-0" />
-								<span>{item.label}</span>
-							</a>
-						{/each}
-					</div>
-				</div>
-
-				<div class="pt-4 border-t border-[var(--line)] space-y-2">
-					{#if user}
-						<div class="flex items-center gap-2.5 px-2.5 py-1.5">
-							{#if account.avatarUrl}
-								<img
-									src={account.avatarUrl}
-									alt={`${account.name} avatar`}
-									referrerpolicy="no-referrer"
-									class="w-7 h-7 rounded-full object-cover border border-[var(--line)] shrink-0"
-								/>
-							{:else}
-								<span
-									class="w-7 h-7 rounded-full bg-[var(--v-soft)] text-[var(--v)] border border-[var(--line)] flex items-center justify-center font-mono-meta text-[11px] font-semibold shrink-0"
-								>
-									{account.initials}
-								</span>
-							{/if}
-							<div class="min-w-0 flex-1">
-								<p class="text-xs font-medium text-[var(--ink)] truncate m-0">{account.name}</p>
-								{#if account.email}
-									<p class="text-[10px] text-[var(--mute)] truncate m-0">{account.email}</p>
-								{/if}
-							</div>
-						</div>
-						<form method="POST" action="/logout" onsubmit={handleLogoutSubmit}>
-							<button
-								type="submit"
-								class="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-[var(--mute)] hover:text-rose-500 rounded cursor-pointer"
-							>
-								<LogOut class="w-3.5 h-3.5" />
-								<span>Sign out</span>
-							</button>
-						</form>
-					{/if}
-					<a
-						href="/"
-						onclick={closeMenu}
-						class="flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-[var(--mute)] hover:text-[var(--ink)] rounded no-underline"
-					>
-						<ArrowLeft class="w-3.5 h-3.5" />
-						<span>Landing page</span>
-					</a>
-				</div>
-			</nav>
-
-			<button
-				type="button"
-				aria-label="Close navigation backdrop"
-				onclick={closeMenu}
-				class="flex-1 cursor-default"
-			></button>
-		</div>
-	{/if}
-
-	<!-- Main Content Area -->
-	<div class="flex-1 min-w-0 flex flex-col">
-		<main class="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+	<div class="workspace-body">
+		<main class="workspace-main" id="main">
 			{#if user && migrationPromptVisible && migrationBundle}
 				<MigrationBanner
 					gameCount={migrationBundle.entries.length}
@@ -548,7 +331,39 @@
 				/>
 			{/if}
 
-			{@render children()}
+			{#if libraryStore.storageError}
+				<div class="notice" role="alert">
+					{libraryStore.storageError}<button
+						aria-label="Dismiss storage error"
+						onclick={() => libraryStore.clearError()}
+					>
+						<X size={16} />
+					</button>
+				</div>
+			{/if}
+			{#if libraryStore.syncState === 'error'}
+				<div class="notice" role="alert">
+					Couldn’t sync your library. Changes may be pending.
+					<button
+						onclick={() =>
+							libraryStore.pendingCount
+								? libraryStore.retryPendingSync()
+								: libraryStore.init(user?.id, supabase, { force: true })}
+					>
+						Retry
+					</button>
+				</div>
+			{/if}
+			{#if (!libraryStore.initialized || libraryStore.loading) && !libraryStore.entries.length && page.url.pathname !== '/discover'}
+				<div role="status" class="space-y-6">
+					<span class="eyebrow">Loading library…</span>
+					<div class="shelf animate-pulse">
+						{#each Array(5) as _}<div class="aspect-[3/4] rounded-lg bg-[var(--line)]"></div>{/each}
+					</div>
+				</div>
+			{:else}
+				{@render children()}
+			{/if}
 		</main>
 
 		<MigrationDialog
@@ -565,23 +380,329 @@
 			onClose={() => (migrationDialogOpen = false)}
 		/>
 
-		<footer class="border-t border-[var(--line)] py-5 px-4 sm:px-6 lg:px-8 text-xs text-[var(--mute)]">
-			<div class="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-				<p class="m-0">
-					Game metadata powered by
-					<a
-						href="https://www.igdb.com"
-						target="_blank"
-						rel="noopener noreferrer"
-						class="text-[var(--v)] hover:underline font-medium"
-					>
-						IGDB
-					</a>.
-				</p>
-				<p class="m-0 font-mono-meta">
-					Game titles, trademarks, and cover artwork remain the property of their respective owners.
-				</p>
-			</div>
+		<footer class="workspace-footer">
+			Game data and artwork from <a href="https://www.igdb.com" target="_blank" rel="noopener noreferrer">
+				IGDB
+			</a>. Trademarks belong to their respective owners.
 		</footer>
 	</div>
 </div>
+
+<style>
+	.shell {
+		min-height: 100dvh;
+		display: flex;
+		flex-direction: row;
+	}
+	.skip {
+		position: fixed;
+		left: 1rem;
+		top: -100px;
+		padding: 10px;
+		background: var(--surface);
+		z-index: 50;
+	}
+	.skip:focus {
+		top: 1rem;
+	}
+	.desktop-sidebar {
+		width: 224px;
+		flex: none;
+		position: sticky;
+		top: 0;
+		height: 100dvh;
+		display: flex;
+		flex-direction: column;
+		justify-content: space-between;
+		background: var(--glass-bg);
+		backdrop-filter: blur(22px) saturate(135%);
+		border-right: 1px solid var(--line);
+		z-index: 20;
+	}
+	.sidebar-top {
+		padding: 22px 14px;
+		display: grid;
+		gap: 26px;
+	}
+	.sidebar-brand {
+		padding-inline: 10px;
+	}
+	.desktop-sidebar nav {
+		display: grid;
+		gap: 4px;
+	}
+	.desktop-sidebar nav a {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 11px;
+		padding: 10px 12px;
+		border-radius: 8px;
+		font-size: 0.92rem;
+		font-weight: 520;
+		color: var(--mute);
+	}
+	.desktop-sidebar nav a:hover {
+		color: var(--ink);
+		background: var(--surface-elevated);
+	}
+	.desktop-sidebar nav a[aria-current] {
+		color: var(--ink);
+		background: var(--surface-elevated);
+		font-weight: 600;
+	}
+	.desktop-sidebar nav a[aria-current]::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		top: 8px;
+		bottom: 8px;
+		width: 3px;
+		border-radius: 99px;
+		background: var(--signal);
+	}
+	.nav-count {
+		font-size: 0.74rem;
+		color: var(--mute);
+	}
+	.sidebar-bottom {
+		padding: 14px;
+		border-top: 1px solid var(--line);
+		display: grid;
+		gap: 10px;
+	}
+	.sync-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 7px 10px;
+		border-radius: 7px;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		font-size: 0.75rem;
+	}
+	.sync-label {
+		color: var(--mute);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.sync-err {
+		color: var(--danger);
+	}
+	.sync-row button {
+		color: var(--v);
+		font-weight: 600;
+	}
+	.sidebar-account-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 6px;
+	}
+	.sidebar-account-row :global(.icon-button) {
+		border: 0;
+		width: 36px;
+		min-height: 36px;
+	}
+	.sidebar-account-btn {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		min-width: 0;
+		flex: 1;
+		padding: 5px 6px;
+		border-radius: 8px;
+		text-align: left;
+	}
+	.sidebar-account-btn:hover {
+		background: var(--surface-elevated);
+	}
+	.account-meta {
+		min-width: 0;
+		display: grid;
+		line-height: 1.25;
+	}
+	.account-meta strong {
+		font-size: 0.82rem;
+		font-weight: 600;
+		color: var(--ink);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.account-meta small {
+		font-size: 0.72rem;
+		color: var(--mute);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.mobile-header {
+		display: none;
+		position: sticky;
+		top: 0;
+		z-index: 20;
+		background: var(--glass-bg);
+		backdrop-filter: blur(22px) saturate(130%);
+		border-bottom: 1px solid var(--line);
+	}
+	.bar,
+	.tools,
+	.mobile-nav,
+	.mobile-nav a,
+	#account :is(a, button),
+	.notice {
+		display: flex;
+		align-items: center;
+	}
+	.bar {
+		justify-content: space-between;
+		height: 64px;
+		gap: 1rem;
+	}
+	.tools {
+		gap: 10px;
+	}
+	.tools :global(.icon-button) {
+		border: none;
+	}
+	.sync {
+		color: var(--mute);
+		font-size: 0.78rem;
+	}
+	.avatar {
+		width: 34px;
+		height: 34px;
+		flex: none;
+		border-radius: 50%;
+		background: var(--ink);
+		color: var(--bg);
+		font-size: 0.78rem;
+		font-weight: 600;
+		display: inline-grid;
+		place-items: center;
+		overflow: hidden;
+	}
+	.avatar img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	#account {
+		position: fixed;
+		inset: auto auto 72px 14px;
+		border-radius: 14px;
+		width: min(260px, 90vw);
+		padding: 18px;
+		color: var(--ink);
+		overflow-wrap: anywhere;
+		font-size: 0.9rem;
+	}
+	#account p {
+		font-size: 0.82rem;
+		color: var(--mute);
+	}
+	#account a {
+		margin-top: 14px;
+		border-top: 1px solid var(--line);
+	}
+	#account :is(a, button) {
+		gap: 10px;
+		padding: 10px 0;
+		width: 100%;
+	}
+	#account :is(a, button):hover,
+	.notice button {
+		color: var(--v);
+	}
+	.workspace-body {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.workspace-main,
+	.workspace-footer {
+		width: min(calc(100% - 2 * clamp(1.25rem, 3.5vw, 3.5rem)), 1340px);
+		margin-inline: auto;
+	}
+	.workspace-main {
+		flex: 1;
+		padding-block: clamp(26px, 3.5vw, 52px) 68px;
+	}
+	.notice {
+		margin-bottom: 24px;
+		gap: 16px;
+		justify-content: space-between;
+		font-size: 0.9rem;
+		background: var(--v-soft);
+		padding: 14px 18px;
+	}
+	.workspace-footer {
+		padding-block: 24px;
+		border-top: 1px solid var(--line);
+		color: var(--mute);
+		font-size: 0.8rem;
+	}
+	.workspace-footer a {
+		text-decoration: underline;
+	}
+	@media (max-width: 1000px) {
+		.shell {
+			flex-direction: column;
+			padding-bottom: calc(68px + env(safe-area-inset-bottom));
+		}
+		.desktop-sidebar {
+			display: none;
+		}
+		.mobile-header {
+			display: block;
+		}
+		.mobile-nav {
+			position: fixed;
+			top: calc(100dvh - 68px - env(safe-area-inset-bottom));
+			left: 0;
+			width: 100%;
+			height: calc(68px + env(safe-area-inset-bottom));
+			padding-bottom: env(safe-area-inset-bottom);
+			background: var(--surface);
+			border-top: 1px solid var(--line);
+			gap: 0;
+		}
+		.mobile-nav a {
+			flex: 1;
+			height: 100%;
+			position: relative;
+			flex-direction: column;
+			justify-content: center;
+			gap: 4px;
+			font-size: 0.74rem;
+			font-weight: 520;
+			color: var(--mute);
+		}
+		.mobile-nav a[aria-current] {
+			color: var(--ink);
+		}
+		.mobile-nav a[aria-current]:after {
+			content: '';
+			position: absolute;
+			top: 0;
+			background: var(--signal);
+			height: 3px;
+			width: 38px;
+		}
+		#account {
+			inset: 68px 1rem auto auto;
+		}
+	}
+	@media (max-width: 540px) {
+		.sync {
+			display: none;
+		}
+		.tools {
+			gap: 4px;
+		}
+	}
+</style>

@@ -29,7 +29,8 @@
 				{/if}
 			</p>
 			<p class="text-xs text-[var(--mute)] m-0">
-				{gameCount} {gameCount === 1 ? 'game' : 'games'} and {checkpointCount}
+				{gameCount}
+				{gameCount === 1 ? 'game' : 'games'} and {checkpointCount}
 				{checkpointCount === 1 ? 'checkpoint' : 'checkpoints'} available to review before importing.
 			</p>
 		</div>
@@ -39,7 +40,7 @@
 		<button
 			type="button"
 			onclick={onReview}
-			class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer"
+			class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
 		>
 			<span>{isResumable ? 'Resume migration' : 'Review & Import'}</span>
 			<ArrowRight class="w-3.5 h-3.5" />
