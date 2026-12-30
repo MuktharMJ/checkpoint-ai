@@ -12,11 +12,20 @@
 	 *   loading: boolean,
 	 *   error: string | null,
 	 *   focusCheckpoint?: boolean,
+	 *   showHistory?: boolean,
 	 *   onClose: () => void,
 	 *   onRetry?: () => void
 	 * }}
 	 */
-	let { game, loading, error, focusCheckpoint = false, onClose, onRetry } = $props();
+	let {
+		game,
+		loading,
+		error,
+		focusCheckpoint = false,
+		showHistory = false,
+		onClose,
+		onRetry
+	} = $props();
 
 	const isOpen = $derived(Boolean(game || loading || error));
 	const inLibrary = $derived(game ? libraryStore.hasGame(game.id) : false);
