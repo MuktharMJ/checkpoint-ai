@@ -22,6 +22,7 @@ class GameSummary(BaseModel):
     platforms: list[PlatformInfo] = Field(default_factory=list)
     cover_url: str | None = None
     cover_url_2x: str | None = None
+    artwork_url: str | None = None
     igdb_url: str | None = None
 
 
