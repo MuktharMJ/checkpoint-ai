@@ -1,77 +1,99 @@
 <script>
-	import { getContext } from 'svelte';
-	import { ArrowLeft, Moon, Sun } from '@lucide/svelte';
-
-	/**
-	 * @type {{
-	 *   title: string,
-	 *   subtitle: string,
-	 *   children: import('svelte').Snippet
-	 * }}
-	 */
+	import Brand from '../Brand.svelte';
+	import ThemeToggle from '../ThemeToggle.svelte';
+	import controller from '#lib/assets/controller.webp';
+	/** @type {{title:string,subtitle:string,children:import('svelte').Snippet}} */
 	let { title, subtitle, children } = $props();
-
-	const theme = getContext('theme');
 </script>
 
-<div class="app-shell-theme font-product min-h-dvh bg-[var(--bg)] text-[var(--ink)] flex flex-col justify-between">
-	<header class="px-4 sm:px-8 h-16 flex items-center justify-between border-b border-[var(--line)] bg-[var(--surface)]">
-		<a
-			href="/"
-			class="inline-flex items-center gap-2.5 text-sm font-semibold tracking-tight text-[var(--ink)] hover:text-[var(--v)] transition-colors no-underline"
-		>
-			<svg width="12" height="18" viewBox="0 0 14 22" aria-hidden="true" class="shrink-0">
-				<path d="M1 0H13V22L7 16L1 22Z" fill="var(--v)" />
-			</svg>
-			<span>Checkpoint AI</span>
-		</a>
-
-		<div class="flex items-center gap-3">
-			<a
-				href="/"
-				class="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--mute)] hover:text-[var(--ink)] transition-colors no-underline"
-			>
-				<ArrowLeft class="w-3.5 h-3.5" />
-				<span>Home</span>
-			</a>
-
-			<button
-				type="button"
-				onclick={theme.toggle}
-				aria-label={theme.current === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-				class="p-2 border border-[var(--line)] text-[var(--mute)] hover:text-[var(--ink)] hover:border-[var(--v)] transition-colors cursor-pointer"
-			>
-				{#if theme.current === 'dark'}
-					<Sun class="w-4 h-4" />
-				{:else}
-					<Moon class="w-4 h-4" />
-				{/if}
-			</button>
-		</div>
-	</header>
-
-	<main class="flex-1 flex items-center justify-center px-4 py-10 sm:py-14">
-		<section
-			aria-labelledby="auth-heading"
-			class="w-full max-w-[420px] border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 space-y-6"
-		>
-			<div class="space-y-1.5">
-				<p class="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--v)] m-0">
-					Checkpoint Account
-				</p>
-				<h1 id="auth-heading" class="text-xl sm:text-2xl font-bold tracking-tight text-[var(--ink)] m-0">
-					{title}
-				</h1>
-				<p class="text-sm text-[var(--mute)] leading-relaxed m-0">
-					{subtitle}
-				</p>
+<div class="app-shell-theme account">
+	<header class="wrap"><a href="/"><Brand /></a><ThemeToggle /></header>
+	<main class="wrap">
+		<section aria-labelledby="auth-heading" class="space-y-6 cp-stagger-in">
+			<div class="space-y-3">
+				<h1 id="auth-heading" class="page-heading">{title}</h1>
+				<p>{subtitle}</p>
 			</div>
-
 			{@render children()}
 		</section>
+		<div class="studio" aria-hidden="true"><img src={controller} alt="" /></div>
 	</main>
-
-	<footer class="px-4 sm:px-8 py-4 border-t border-[var(--line)] text-center text-xs text-[var(--mute)] font-mono-meta">
-		Never lose your place.
-	</footer>
 </div>
+
+<style>
+	.account {
+		min-height: 100svh;
+		display: flex;
+		flex-direction: column;
+	}
+	header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		height: 84px;
+	}
+	main {
+		flex: 1;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		align-items: center;
+		gap: 6vw;
+		padding-block: 36px 8vh;
+	}
+	section {
+		width: min(100%, 404px);
+		margin: auto;
+	}
+	p {
+		color: var(--mute);
+		font-size: 0.96rem;
+	}
+	section :global(label) {
+		font-weight: 550;
+		font-size: 0.855rem;
+		color: var(--ink);
+	}
+	section :global(button),
+	section :global(input:not([type='hidden'])) {
+		height: 48px;
+	}
+	section :global(a) {
+		font-weight: 540;
+		font-size: 0.85rem;
+	}
+	.studio {
+		align-self: stretch;
+		display: grid;
+		place-items: center;
+		overflow: hidden;
+		position: relative;
+		background: light-dark(#e9e8e3, #252629);
+		border-radius: 14px;
+		max-height: 900px;
+	}
+	.studio::before {
+		content: '';
+		position: absolute;
+		width: 72%;
+		aspect-ratio: 1;
+		border-radius: 50%;
+		background: var(--signal);
+	}
+	img {
+		width: 90%;
+		position: relative;
+		filter: drop-shadow(0 34px 24px #0004);
+		transform: rotate(6deg);
+	}
+	@media (max-width: 850px) {
+		.studio {
+			display: none;
+		}
+		main {
+			display: flex;
+		}
+		header {
+			height: 70px;
+		}
+	}
+</style>
