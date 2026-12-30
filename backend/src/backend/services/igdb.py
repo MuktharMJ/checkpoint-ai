@@ -22,8 +22,9 @@ IGDB_IMAGE_BASE = "https://images.igdb.com/igdb/image/upload"
 _GAME_FIELDS = (
     "id,name,slug,summary,first_release_date,game_type,"
     "genres.name,platforms.name,platforms.abbreviation,"
-    "cover.image_id,url"
+    "cover.image_id,artworks.image_id,artworks.width,artworks.height,url"
 )
+_SHOWCASE_IGDB_IDS = (7331, 119133, 113112, 19560, 14593, 7346)
 _GAME_TYPE_UPDATE_OR_PATCH = 14
 _MAIN_GAME_TYPE = 0
 _PRIMARY_RELEASE_TYPES = {4, 8, 9, 10}  # standalone_expansion, remake, remaster, expanded_game
@@ -89,6 +90,28 @@ def _build_cover_urls(cover: dict[str, Any] | None) -> tuple[str | None, str | N
     )
 
 
+def _select_artwork_url(artworks: Any) -> str | None:
+    """Pick a landscape official promotional artwork URL from IGDB artworks (excludes screenshots)."""
+    if not isinstance(artworks, list):
+        return None
+
+    fallback_id: str | None = None
+    for item in artworks:
+        if not isinstance(item, dict):
+            continue
+        image_id = item.get("image_id")
+        if not image_id or not isinstance(image_id, str):
+            continue
+        width = item.get("width")
+        height = item.get("height")
+        if isinstance(width, (int, float)) and isinstance(height, (int, float)) and width > height:
+            return f"{IGDB_IMAGE_BASE}/t_1080p/{image_id}.jpg"
+        if fallback_id is None and (not isinstance(width, (int, float)) or not isinstance(height, (int, float))):
+            fallback_id = image_id
+
+    return f"{IGDB_IMAGE_BASE}/t_1080p/{fallback_id}.jpg" if fallback_id else None
+
+
 def _format_release_date(timestamp: int | float | None) -> tuple[str | None, int | None]:
     if not isinstance(timestamp, (int, float)):
         return None, None
@@ -143,6 +166,7 @@ def _to_game_summary(raw: dict[str, Any]) -> GameSummary:
         platforms=_normalize_platforms(raw.get("platforms")),
         cover_url=cover_url,
         cover_url_2x=cover_url_2x,
+        artwork_url=_select_artwork_url(raw.get("artworks")),
         igdb_url=raw.get("url") if isinstance(raw.get("url"), str) else None,
     )
 
@@ -181,6 +205,7 @@ class IGDBService:
         self._detail_cache = BoundedTTLCache(
             max_size=512, ttl_seconds=settings.igdb_detail_cache_ttl_seconds
         )
+        self._showcase_cache = BoundedTTLCache(max_size=1, ttl_seconds=3600)
 
     async def close(self) -> None:
         if self._owns_client:
@@ -349,3 +374,25 @@ class IGDBService:
         detail = _to_game_detail(raw_items[0])
         self._detail_cache.set(igdb_id, detail)
         return detail
+
+    async def get_showcase_games(self) -> list[GameSummary]:
+        """Fetch curated iconic IGDB games in one batched, long-cached request for public showcase."""
+        cached = self._showcase_cache.get("showcase")
+        if cached is not None:
+            return cached
+
+        id_list = ",".join(str(gid) for gid in _SHOWCASE_IGDB_IDS)
+        apicalypse = (
+            f"fields {_GAME_FIELDS}; "
+            f"where id = ({id_list}); "
+            f"limit {len(_SHOWCASE_IGDB_IDS)};"
+        )
+        raw_items = await self._post_igdb(apicalypse)
+        by_id = {
+            int(item["id"]): _to_game_summary(item)
+            for item in raw_items
+            if isinstance(item, dict) and "id" in item
+        }
+        ordered = [by_id[gid] for gid in _SHOWCASE_IGDB_IDS if gid in by_id]
+        self._showcase_cache.set("showcase", ordered)
+        return ordered
