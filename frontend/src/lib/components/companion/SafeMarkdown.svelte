@@ -14,7 +14,9 @@
 		{:else if token.type === 'em'}
 			<em class="italic">{token.text}</em>
 		{:else if token.type === 'code'}
-			<code class="font-mono-meta text-[0.85em] px-1.5 py-0.5 bg-[var(--bg)] border border-[var(--line)] rounded-sm">
+			<code
+				class="text-[0.85em] px-1.5 py-0.5 bg-[var(--bg)] border border-[var(--line)] rounded-sm"
+			>
 				{token.text}
 			</code>
 		{:else if token.type === 'link'}
@@ -44,7 +46,7 @@
 					{@render inlineTokens(block.tokens)}
 				</h4>
 			{:else}
-				<h5 class="text-xs font-semibold uppercase tracking-wider text-[var(--v)] pt-1">
+				<h5 class="text-xs font-semibold text-[var(--v)] pt-1">
 					{@render inlineTokens(block.tokens)}
 				</h5>
 			{/if}
@@ -65,7 +67,10 @@
 				{/each}
 			</ol>
 		{:else if block.type === 'code_block'}
-			<pre class="p-3 bg-[var(--bg)] border border-[var(--line)] overflow-x-auto text-xs font-mono-meta leading-relaxed"><code>{block.code}</code></pre>
+			<pre
+				class="p-3 bg-[var(--bg)] border border-[var(--line)] overflow-x-auto text-xs leading-relaxed"><code
+					>{block.code}</code
+				></pre>
 		{:else}
 			<p class="m-0">{@render inlineTokens(block.tokens)}</p>
 		{/if}
