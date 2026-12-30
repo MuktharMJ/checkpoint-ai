@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 
 from backend.auth import AuthenticatedUser, get_current_user
-from backend.schemas.game import GameDetail, GameSearchResponse
+from backend.schemas.game import GameDetail, GameSearchResponse, GameSummary
 from backend.services.igdb import IGDBError, IGDBService
 from backend.services.supabase_catalog import CatalogError, SupabaseCatalogService
 
@@ -18,6 +18,17 @@ def get_igdb_service(request: Request) -> IGDBService:
 def get_catalog_service(request: Request) -> SupabaseCatalogService:
     """Resolve the application-scoped SupabaseCatalogService instance."""
     return request.app.state.catalog_service
+
+
+@router.get("/showcase", response_model=list[GameSummary])
+async def get_showcase_games(
+    igdb: IGDBService = Depends(get_igdb_service),
+) -> list[GameSummary]:
+    """Return cached curated flagship IGDB covers and landscape promotional art for public showcase."""
+    try:
+        return await igdb.get_showcase_games()
+    except IGDBError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.get("/search", response_model=GameSearchResponse)
