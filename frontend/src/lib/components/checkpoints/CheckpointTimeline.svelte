@@ -61,11 +61,10 @@
 {:else}
 	<ol class="relative border-l border-[var(--line)] ml-2 space-y-5 list-none pl-5 my-1">
 		{#each checkpoints as cp, i (cp.id)}
-			<li class="relative">
-				<!-- Timeline marker (latest uses desaturated blue accent) -->
+			<li class="relative pb-4 border-b border-[var(--line)]">
 				<span
 					aria-hidden="true"
-					class="absolute -left-[25px] top-1.5 w-2.5 h-2.5 rotate-45 border {i === 0
+					class="absolute -left-[25px] top-3 w-2.5 h-2.5 rounded-full border {i === 0
 						? 'bg-[var(--v)] border-[var(--v)]'
 						: 'bg-[var(--surface)] border-[var(--line)]'}"
 				></span>
@@ -88,14 +87,14 @@
 					</div>
 				{:else}
 					<div class="space-y-2">
-						<div class="flex items-start justify-between gap-2">
-							<div class="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono-meta text-[11px] text-[var(--mute)]">
+						<div class="flex flex-wrap items-center justify-between gap-2">
+							<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--mute)]">
 								<span class="inline-flex items-center gap-1">
 									<Clock class="w-3 h-3" />
 									<time datetime={cp.createdAt}>{formatTimestamp(cp.createdAt)}</time>
 								</span>
 								{#if i === 0}
-									<span class="text-[var(--v)] uppercase tracking-wider">Latest</span>
+									<span class="text-[var(--v)]">Latest</span>
 								{/if}
 								{#if cp.updatedAt !== cp.createdAt}
 									<span class="opacity-75">(edited)</span>
@@ -107,14 +106,14 @@
 									<button
 										type="button"
 										onclick={() => handleDelete(cp.id)}
-										class="px-2 py-0.5 text-[10px] font-mono-meta uppercase tracking-wider bg-rose-500/15 text-rose-400 border border-rose-500/40 hover:bg-rose-500/25 cursor-pointer"
+										class="px-2 py-0.5 text-xs bg-rose-500/15 text-rose-400 border border-rose-500/40 hover:bg-rose-500/25 cursor-pointer"
 									>
 										Confirm
 									</button>
 									<button
 										type="button"
 										onclick={() => (confirmingDeleteId = null)}
-										class="px-2 py-0.5 text-[10px] font-mono-meta uppercase tracking-wider text-[var(--mute)] border border-[var(--line)] hover:text-[var(--ink)] cursor-pointer"
+										class="px-2 py-0.5 text-xs text-[var(--mute)] border border-[var(--line)] hover:text-[var(--ink)] cursor-pointer"
 									>
 										Cancel
 									</button>
@@ -145,21 +144,23 @@
 						</div>
 
 						{#if cp.chapter || cp.mission || cp.location}
-							<div class="flex flex-wrap gap-1.5">
+							<div class="flex flex-col items-start gap-2">
 								{#if cp.chapter}
-									<span class="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 bg-[var(--v-soft)] text-[var(--v)]">
+									<span
+										class="inline-flex items-center gap-1 text-base font-semibold text-[var(--ink)]"
+									>
 										<Bookmark class="w-3 h-3 shrink-0" />
 										<span>{cp.chapter}</span>
 									</span>
 								{/if}
 								{#if cp.mission}
-									<span class="inline-flex items-center gap-1 text-xs px-2 py-0.5 border border-[var(--line)] text-[var(--ink)]">
+									<span class="inline-flex items-center gap-1 text-sm text-[var(--ink)]">
 										<Flag class="w-3 h-3 shrink-0 text-[var(--mute)]" />
 										<span>{cp.mission}</span>
 									</span>
 								{/if}
 								{#if cp.location}
-									<span class="inline-flex items-center gap-1 text-xs px-2 py-0.5 border border-[var(--line)] text-[var(--mute)]">
+									<span class="inline-flex items-center gap-1 text-sm text-[var(--mute)]">
 										<MapPin class="w-3 h-3 shrink-0" />
 										<span>{cp.location}</span>
 									</span>
@@ -168,7 +169,9 @@
 						{/if}
 
 						{#if cp.note}
-							<p class="text-xs sm:text-sm text-[var(--ink)]/90 leading-relaxed whitespace-pre-wrap break-words">
+							<p
+								class="text-xs sm:text-sm text-[var(--ink)]/90 leading-relaxed whitespace-pre-wrap break-words"
+							>
 								{cp.note}
 							</p>
 						{/if}
