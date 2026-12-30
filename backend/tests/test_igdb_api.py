@@ -300,4 +300,3 @@ def test_showcase_endpoint_selects_landscape_artwork_and_caches() -> None:
         r2 = client.get("/api/games/showcase")
         assert r2.status_code == 200
         assert calls["igdb"] == 1
-
