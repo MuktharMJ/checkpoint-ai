@@ -59,36 +59,36 @@
 	<div class="space-y-2">
 		{#if pendingCascadeCount > 0}
 			<div class="p-2.5 border border-rose-500/40 bg-rose-500/10 space-y-2">
-				<p class="text-[11px] text-[var(--ink)] leading-snug">
+				<p class="text-xs text-[var(--ink)] leading-snug">
 					Remove <strong>{game.name}</strong> and its {pendingCascadeCount}
 					{pendingCascadeCount === 1 ? 'checkpoint' : 'checkpoints'}?
 				</p>
-				<div class="flex items-center gap-2">
+				<div class="flex flex-wrap items-center gap-2">
 					<button
 						type="button"
 						onclick={() => handleRemove(true)}
-						class="px-2.5 py-1 text-[10px] font-mono-meta uppercase tracking-wider bg-rose-500/20 text-rose-300 border border-rose-500/50 hover:bg-rose-500/30 cursor-pointer"
+						class="px-2.5 py-1 text-xs bg-rose-500/20 text-rose-300 border border-rose-500/50 hover:bg-rose-500/30 cursor-pointer"
 					>
 						Confirm delete
 					</button>
 					<button
 						type="button"
 						onclick={() => (pendingCascadeCount = 0)}
-						class="px-2.5 py-1 text-[10px] font-mono-meta uppercase tracking-wider text-[var(--mute)] border border-[var(--line)] hover:text-[var(--ink)] cursor-pointer"
+						class="px-2.5 py-1 text-xs text-[var(--mute)] border border-[var(--line)] hover:text-[var(--ink)] cursor-pointer"
 					>
 						Cancel
 					</button>
 				</div>
 			</div>
 		{:else}
-			<div class="flex flex-wrap items-center gap-2">
+			<div class="flex items-center gap-1.5">
 				<label for={selectId} class="sr-only">Game status for {game.name}</label>
 				<select
 					id={selectId}
 					name="status"
 					value={entry.status}
 					onchange={handleStatusChange}
-					class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line)] focus:border-[var(--v)] focus:outline-none text-xs font-mono-meta uppercase tracking-wider text-[var(--ink)] cursor-pointer {compact
+					class="status px-1 py-1.5 bg-[var(--bg)] border border-[var(--line)] focus:border-[var(--v)] focus:outline-none text-xs text-[var(--ink)] cursor-pointer {compact
 						? 'flex-1 min-w-0'
 						: ''}"
 				>
@@ -103,7 +103,7 @@
 					onclick={() => handleRemove(false)}
 					aria-label={`Remove ${game.name} from library`}
 					title="Remove from library"
-					class="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[var(--line)] text-xs font-mono-meta uppercase tracking-wider text-[var(--mute)] hover:text-rose-400 hover:border-rose-500/40 transition-colors cursor-pointer"
+					class="inline-flex items-center gap-1.5 px-1.5 py-1.5 border-[var(--line)] text-xs text-[var(--mute)] hover:text-rose-400 hover:border-rose-500/40 transition-colors cursor-pointer"
 				>
 					<Trash2 class="w-3.5 h-3.5" />
 					{#if !compact}
@@ -114,7 +114,7 @@
 		{/if}
 
 		{#if actionError}
-			<p role="alert" class="text-[11px] text-rose-400">{actionError}</p>
+			<p role="alert" class="text-xs text-rose-400">{actionError}</p>
 		{/if}
 	</div>
 {:else}
@@ -122,7 +122,7 @@
 		<button
 			type="button"
 			onclick={() => libraryStore.addGame(game, 'playing')}
-			class="inline-flex items-center gap-1.5 px-3 py-2 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer"
+			class="inline-flex items-center gap-1.5 px-3 py-2 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
 		>
 			<Plus class="w-3.5 h-3.5" />
 			<span>Add as Playing</span>
@@ -131,9 +131,20 @@
 		<button
 			type="button"
 			onclick={() => libraryStore.addGame(game, 'backlog')}
-			class="inline-flex items-center gap-1.5 px-3 py-2 border border-[var(--line)] text-[var(--ink)] hover:border-[var(--v)] text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer"
+			class="inline-flex items-center gap-1.5 px-3 py-2 border border-[var(--line)] text-[var(--ink)] hover:border-[var(--v)] text-xs font-semibold transition-colors cursor-pointer"
 		>
 			<span>Add to Backlog</span>
 		</button>
 	</div>
 {/if}
+
+<style>
+	select.status {
+		font-size: 0.84rem;
+		min-width: 0;
+		max-width: 100%;
+		min-height: 38px;
+		border-color: var(--line);
+		background: transparent;
+	}
+</style>

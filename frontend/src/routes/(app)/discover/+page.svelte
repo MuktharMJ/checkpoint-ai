@@ -1,12 +1,6 @@
 <script>
 	import { onMount } from 'svelte';
-	import {
-		AlertCircle,
-		ChevronLeft,
-		ChevronRight,
-		Search,
-		X
-	} from '@lucide/svelte';
+	import { AlertCircle, ChevronLeft, ChevronRight, Search, X } from '@lucide/svelte';
 	import { fetchGameDetails, searchGames } from '#lib/api.js';
 	import GameCard from '#lib/components/discover/GameCard.svelte';
 	import GameDetailPanel from '#lib/components/discover/GameDetailPanel.svelte';
@@ -96,10 +90,18 @@
 	 */
 	function handleQueryInput(event) {
 		const target = /** @type {HTMLInputElement} */ (event.currentTarget);
+		searchController?.abort();
+		searchSequence++;
 		query = target.value;
 		offset = 0;
 
 		if (debounceTimer) clearTimeout(debounceTimer);
+		if (query.trim().length < 2) {
+			runSearch('', 0);
+			return;
+		}
+		loading = true;
+		error = null;
 		debounceTimer = setTimeout(() => {
 			runSearch(query, 0);
 		}, DEBOUNCE_MS);
@@ -128,7 +130,7 @@
 	function changePage(nextOffset) {
 		if (nextOffset < 0 || loading) return;
 		runSearch(query, nextOffset);
-		window.scrollTo({ top: 0, behavior: 'smooth' });
+		window.scrollTo({ top: 0, behavior: 'auto' });
 	}
 
 	/**
@@ -190,16 +192,9 @@
 </svelte:head>
 
 <div class="space-y-8">
-	<section class="space-y-4">
-		<div class="space-y-1">
-			<h1 class="text-2xl sm:text-3xl font-bold tracking-tight">Game Discovery</h1>
-			<p class="text-sm sm:text-base text-[var(--mute)]">
-				Search live IGDB game metadata across platforms. Storyline fields and screenshots are
-				omitted from this view.
-			</p>
-		</div>
-
-		<form onsubmit={handleSubmit} class="relative max-w-2xl" role="search">
+	<section class="space-y-7">
+		<h1 class="page-heading">Discover</h1>
+		<form onsubmit={handleSubmit} class="relative max-w-3xl" role="search">
 			<label for="discover-search" class="sr-only">Search games by title</label>
 			<Search
 				class="w-4 h-4 text-[var(--mute)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -212,22 +207,22 @@
 				enterkeyhint="search"
 				value={query}
 				oninput={handleQueryInput}
-				placeholder="Search games by title (e.g. Hades, Elden Ring, Control)..."
-				class="w-full pl-10 pr-28 py-3 bg-[var(--surface)] border border-[var(--line)] rounded-sm focus:border-[var(--v)] focus:outline-none text-sm sm:text-base text-[var(--ink)] placeholder:text-[var(--mute)]"
+				placeholder="Search by game title"
+				class="w-full pl-10 pr-28 py-4 bg-[var(--surface)] border border-[var(--line)] rounded-sm focus:border-[var(--v)] focus:outline-none text-sm sm:text-base text-[var(--ink)] placeholder:text-[var(--mute)]"
 			/>
 			{#if query}
 				<button
 					type="button"
 					onclick={clearSearch}
 					aria-label="Clear search"
-					class="absolute right-20 top-1/2 -translate-y-1/2 p-1 text-[var(--mute)] hover:text-[var(--ink)] cursor-pointer"
+					class="absolute right-[88px] top-1/2 -translate-y-1/2 p-1 text-[var(--mute)] hover:text-[var(--ink)] cursor-pointer"
 				>
 					<X class="w-4 h-4" />
 				</button>
 			{/if}
 			<button
 				type="submit"
-				class="absolute right-1.5 top-1.5 bottom-1.5 px-3.5 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white text-xs font-semibold uppercase tracking-wider rounded-sm transition-colors cursor-pointer"
+				class="absolute right-1.5 top-1.5 bottom-1.5 px-3.5 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white text-xs font-semibold rounded-sm transition-colors cursor-pointer"
 			>
 				Search
 			</button>
@@ -249,18 +244,15 @@
 			<button
 				type="button"
 				onclick={() => runSearch(query, offset)}
-				class="self-start sm:self-center font-mono-meta text-xs uppercase tracking-wider px-3 py-1.5 border border-[var(--line)] hover:border-[var(--v)] cursor-pointer"
+				class="self-start sm:self-center text-xs px-3 py-1.5 border border-[var(--line)] hover:border-[var(--v)] cursor-pointer"
 			>
 				Retry
 			</button>
 		</div>
 	{:else if loading}
-		<div
-			aria-label="Loading search results"
-			class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5"
-		>
+		<div role="status" aria-label="Loading search results" class="shelf">
 			{#each Array.from({ length: 10 }) as _}
-				<div class="border border-[var(--line)] bg-[var(--surface)] animate-pulse">
+				<div class="rounded-lg overflow-hidden animate-pulse">
 					<div class="aspect-[3/4] bg-[var(--line)]/40"></div>
 					<div class="p-3.5 space-y-2">
 						<div class="h-4 w-3/4 bg-[var(--line)]/50"></div>
@@ -270,34 +262,42 @@
 			{/each}
 		</div>
 	{:else if !hasSearched}
-		<div class="border border-dashed border-[var(--line)] p-10 sm:p-14 text-center space-y-2">
-			<p class="text-base font-medium text-[var(--ink)]">Start typing at least 2 characters</p>
-			<p class="text-sm text-[var(--mute)]">
-				Queries are routed securely through the FastAPI backend to IGDB with rate limiting and
-				caching.
-			</p>
-		</div>
+		<section class="suggestions">
+			<h2 class="section-heading">
+				{query.trim().length === 1 ? 'Type one more character' : 'Try a series'}
+			</h2>
+			{#each ['The Legend of Zelda', 'Final Fantasy', 'Resident Evil', 'Halo', 'Horizon'] as title}
+				<button
+					onclick={() => {
+						if (debounceTimer) clearTimeout(debounceTimer);
+						query = title;
+						runSearch(title, 0);
+					}}
+				>
+					{title}<ChevronRight size={18} />
+				</button>
+			{/each}
+		</section>
 	{:else if games.length === 0}
-		<div class="border border-[var(--line)] bg-[var(--surface)] p-10 sm:p-14 text-center space-y-2">
+		<div role="status" class="empty break-all">
 			<p class="text-base font-medium text-[var(--ink)]">No games found for “{query.trim()}”</p>
 			<p class="text-sm text-[var(--mute)]">Try another title or check your spelling.</p>
 		</div>
 	{:else}
 		<section class="space-y-6">
-			<div class="flex items-center justify-between text-xs font-mono-meta text-[var(--mute)]">
+			<div
+				role="status"
+				class="flex flex-wrap items-center justify-between text-sm text-[var(--mute)]"
+			>
 				<span>
 					Showing {offset + 1}–{offset + games.length} results for “{query.trim()}”
 				</span>
 				<span>Page {Math.floor(offset / PAGE_SIZE) + 1}</span>
 			</div>
 
-			<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5">
+			<div class="shelf">
 				{#each games as game (game.id)}
-					<GameCard
-						{game}
-						selected={selectedId === game.id}
-						onSelect={openDetail}
-					/>
+					<GameCard {game} selected={selectedId === game.id} onSelect={openDetail} />
 				{/each}
 			</div>
 
@@ -306,7 +306,7 @@
 					type="button"
 					disabled={offset === 0 || loading}
 					onclick={() => changePage(Math.max(0, offset - PAGE_SIZE))}
-					class="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[var(--line)] text-xs font-mono-meta uppercase tracking-wider disabled:opacity-40 disabled:cursor-not-allowed hover:border-[var(--v)] cursor-pointer"
+					class="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[var(--line)] text-xs disabled:opacity-40 disabled:cursor-not-allowed hover:border-[var(--v)] cursor-pointer"
 				>
 					<ChevronLeft class="w-4 h-4" />
 					<span>Previous</span>
@@ -316,7 +316,7 @@
 					type="button"
 					disabled={!hasMore || loading}
 					onclick={() => changePage(offset + PAGE_SIZE)}
-					class="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[var(--line)] text-xs font-mono-meta uppercase tracking-wider disabled:opacity-40 disabled:cursor-not-allowed hover:border-[var(--v)] cursor-pointer"
+					class="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[var(--line)] text-xs disabled:opacity-40 disabled:cursor-not-allowed hover:border-[var(--v)] cursor-pointer"
 				>
 					<span>Next</span>
 					<ChevronRight class="w-4 h-4" />
@@ -333,3 +333,31 @@
 	onClose={closeDetail}
 	onRetry={retryDetail}
 />
+
+<style>
+	.suggestions {
+		max-width: 48rem;
+		padding-block: 22px;
+	}
+	h2 {
+		margin-bottom: 22px;
+	}
+	.suggestions button {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 12px;
+		width: 100%;
+		font-size: 1.14rem;
+		border-top: 1px solid var(--line);
+		padding: 18px 0;
+		letter-spacing: -0.03em;
+	}
+	.suggestions button:hover {
+		color: var(--v);
+		transform: translateX(4px);
+	}
+	.suggestions :global(svg) {
+		color: var(--mute);
+	}
+</style>

@@ -61,9 +61,7 @@
 	const isStrictMode = $derived(thread.spoilerMode === 'strict');
 	const suggestedPrompts = $derived(buildSuggestedPrompts(game, latestCheckpoint));
 	const providerDisabled = $derived(statusInfo !== null && statusInfo.enabled === false);
-	const canRetry = $derived(
-		!isStreamingThisGame && thread.messages.some((m) => m.role === 'user')
-	);
+	const canRetry = $derived(!isStreamingThisGame && thread.messages.some((m) => m.role === 'user'));
 
 	const timeFormatter = new Intl.DateTimeFormat(undefined, {
 		timeStyle: 'short'
@@ -102,7 +100,7 @@
 		}
 		isStreamingThisGame;
 
-		if (scrollContainer) {
+		if (scrollContainer && (thread.messages.length || isStreamingThisGame)) {
 			const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 			scrollContainer.scrollTo({
 				top: scrollContainer.scrollHeight,
@@ -130,7 +128,7 @@
 	 * @param {KeyboardEvent} event
 	 */
 	function handleKeydown(event) {
-		if (event.key === 'Enter' && !event.shiftKey) {
+		if (!event.isComposing && event.key === 'Enter' && !event.shiftKey) {
 			event.preventDefault();
 			handleSubmit();
 		}
@@ -154,14 +152,15 @@
 	}
 </script>
 
-<section
-	aria-label={`${game.name} companion conversation`}
-	class="flex flex-col border border-[var(--line)] bg-[var(--surface)] min-h-[540px] lg:h-[calc(100dvh-15rem)]"
->
+<section aria-label={`${game.name} companion conversation`} class="conversation">
 	<!-- Game-Centric Conversation Header -->
-	<header class="shrink-0 px-4 sm:px-5 py-3.5 border-b border-[var(--line)] bg-[var(--bg)]/60 flex items-center justify-between gap-3">
+	<header
+		class="shrink-0 px-4 sm:px-5 py-3.5 border-b border-[var(--line)] bg-[var(--bg)]/60 flex items-center justify-between gap-3"
+	>
 		<div class="flex items-center gap-3 min-w-0">
-			<div class="w-9 shrink-0 aspect-[3/4] bg-[var(--bg)] border border-[var(--line)] overflow-hidden">
+			<div
+				class="w-9 shrink-0 aspect-[3/4] bg-[var(--bg)] border border-[var(--line)] overflow-hidden"
+			>
 				{#if coverSrc}
 					<img src={coverSrc} alt="" aria-hidden="true" class="w-full h-full object-cover" />
 				{:else}
@@ -173,7 +172,7 @@
 
 			<div class="min-w-0">
 				<h2 class="text-sm font-semibold text-[var(--ink)] truncate m-0">{game.name}</h2>
-				<p class="text-[11px] font-mono-meta text-[var(--mute)] truncate m-0 flex items-center gap-1.5">
+				<p class="text-xs text-[var(--mute)] truncate m-0 flex items-center gap-1.5">
 					{#if latestCheckpoint}
 						<Bookmark class="w-3 h-3 text-[var(--v)] shrink-0" />
 						<span class="truncate">
@@ -183,7 +182,7 @@
 								'Checkpoint logged'}
 						</span>
 					{:else}
-						<span>No checkpoint anchored</span>
+						<span>No checkpoint yet</span>
 					{/if}
 				</p>
 			</div>
@@ -191,7 +190,7 @@
 
 		<div class="shrink-0 flex items-center gap-2">
 			<span
-				class="inline-flex items-center gap-1.5 px-2.5 py-1 border border-[var(--line)] bg-[var(--surface)] font-mono-meta text-[11px] uppercase tracking-wider {isStrictMode
+				class="inline-flex items-center gap-1.5 px-2.5 py-1 border border-[var(--line)] bg-[var(--surface)] text-xs {isStrictMode
 					? 'text-[var(--v)]'
 					: 'text-amber-500'}"
 			>
@@ -213,10 +212,7 @@
 			class="shrink-0 px-4 sm:px-5 py-3 border-b border-amber-500/30 bg-amber-500/10 flex items-start gap-2.5 text-xs text-[var(--ink)]"
 		>
 			<AlertTriangle class="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-			<p class="m-0">
-				The AI companion provider is currently unavailable or not configured on the backend. Existing
-				conversation history remains readable below.
-			</p>
+			<p class="m-0">The companion is unavailable. You can still read previous answers.</p>
 		</div>
 	{/if}
 
@@ -230,29 +226,31 @@
 		</div>
 	{/if}
 
-	<!-- Scrollable Message Thread -->
+	<!-- Scrollable Message Thread (keyboard-focusable container for WCAG scrollable region access) -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div
 		bind:this={scrollContainer}
+		tabindex="0"
+		role="log"
+		aria-label="Conversation"
 		aria-live="polite"
-		class="flex-1 overflow-y-auto px-4 sm:px-5 py-5 space-y-5"
+		class="feed flex-1 overflow-y-auto px-5 sm:px-8 py-6 space-y-7"
 	>
 		{#if thread.messages.length === 0 && !isStreamingThisGame}
-			<div class="h-full flex flex-col justify-center max-w-xl mx-auto py-6 space-y-6">
+			<div class="min-h-full flex flex-col justify-center max-w-xl mx-auto py-3 space-y-6">
 				<div class="space-y-2">
-					<p class="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--v)]">
-						Ready for {game.name}
-					</p>
-					<h3 class="text-lg font-semibold tracking-tight text-[var(--ink)] m-0">
+					<h3 class="section-heading">
 						{#if latestCheckpoint}
-							Grounded at your latest checkpoint
+							Where are you stuck?
 						{:else}
-							Tell the companion where you are
+							Where are you in the game?
 						{/if}
 					</h3>
 					<p class="text-sm text-[var(--mute)] leading-relaxed m-0">
 						{#if latestCheckpoint}
-							Responses stay scoped to your recorded progress. Strict mode validates replies before
-							displaying them.
+							Your latest checkpoint sets the spoiler boundary. {isStrictMode
+								? 'Strict mode checks each answer before you see it.'
+								: 'Standard mode shows answers as they arrive.'}
 						{:else}
 							No checkpoint is logged yet. Mention your current chapter, boss, or area so the
 							companion can avoid future spoilers.
@@ -261,16 +259,14 @@
 				</div>
 
 				<div class="space-y-2">
-					<p class="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--mute)] m-0">
-						Suggested prompts
-					</p>
-					<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+					<p class="text-xs text-[var(--mute)] m-0">Try asking</p>
+					<div class="questions">
 						{#each suggestedPrompts as item}
 							<button
 								type="button"
 								disabled={providerDisabled}
 								onclick={() => handleSuggestedClick(item.prompt)}
-								class="text-left p-3 border border-[var(--line)] bg-[var(--bg)] hover:border-[var(--v)] hover:bg-[var(--surface-elevated)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed space-y-1"
+								class="question"
 							>
 								<div class="text-xs font-semibold text-[var(--v)]">{item.label}</div>
 								<div class="text-xs text-[var(--mute)] line-clamp-2 leading-snug">
@@ -284,12 +280,14 @@
 		{:else}
 			{#each thread.messages as msg, index (msg.id)}
 				{#if msg.role === 'user'}
-					<div class="flex justify-end">
-						<div class="max-w-[85%] sm:max-w-[75%] border border-[var(--v)]/35 bg-[var(--v-soft)] px-4 py-3 space-y-1.5">
-							<p class="text-sm text-[var(--ink)] whitespace-pre-wrap break-words m-0 leading-relaxed">
+					<div class="player">
+						<div class="space-y-1.5">
+							<p
+								class="text-sm text-[var(--ink)] whitespace-pre-wrap break-words m-0 leading-relaxed"
+							>
 								{msg.content}
 							</p>
-							<div class="flex flex-wrap items-center justify-end gap-2 text-[10px] font-mono-meta text-[var(--mute)]">
+							<div class="flex flex-wrap items-center gap-2 text-xs text-[var(--mute)]">
 								{#if formatSnapshotLabel(msg.checkpointSnapshot)}
 									<span>@{formatSnapshotLabel(msg.checkpointSnapshot)}</span>
 									<span aria-hidden="true">·</span>
@@ -299,39 +297,43 @@
 						</div>
 					</div>
 				{:else}
-					<article class="border border-[var(--line)] bg-[var(--bg)]/50 p-4 space-y-3">
-						<div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--line)]/70">
+					<article class="space-y-3">
+						<div
+							class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--line)]/70"
+						>
 							<div class="flex flex-wrap items-center gap-2">
-								<span class="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--v)]">
-									Companion
-								</span>
+								<span class="text-xs text-[var(--v)]"> Companion </span>
 								{#if msg.model}
-									<span class="font-mono-meta text-[10px] px-1.5 py-0.5 border border-[var(--line)] text-[var(--mute)]">
+									<span class="text-xs text-[var(--mute)]">
 										{msg.model}
 									</span>
 								{/if}
 								{#if msg.spoilerFlagged}
-									<span class="font-mono-meta text-[10px] px-1.5 py-0.5 border border-amber-500/40 bg-amber-500/10 text-amber-500">
+									<span
+										class="text-xs px-1.5 py-0.5 border border-amber-500/40 bg-amber-500/10 text-amber-500"
+									>
 										Spoiler Guardrail
 									</span>
 								{/if}
 								{#if msg.groundingStatus === 'grounded'}
 									<span
 										title="Curated reference excerpts were retrieved for context; individual generated claims are not independently verified."
-										class="font-mono-meta text-[10px] px-1.5 py-0.5 border border-emerald-500/40 bg-emerald-500/10 text-emerald-500"
+										class="text-xs px-1.5 py-0.5 border border-emerald-500/40 bg-emerald-500/10 text-emerald-500"
 									>
 										Sources Retrieved
 									</span>
 								{:else if msg.groundingStatus}
 									<span
 										title="No curated reference excerpts matched; response relies on general model knowledge."
-										class="font-mono-meta text-[10px] px-1.5 py-0.5 border border-[var(--line)] text-[var(--mute)]"
+										class="text-xs px-1.5 py-0.5 border border-[var(--line)] text-[var(--mute)]"
 									>
 										General Knowledge
 									</span>
 								{/if}
 								{#if msg.incomplete}
-									<span class="font-mono-meta text-[10px] px-1.5 py-0.5 border border-rose-500/40 bg-rose-500/10 text-rose-500">
+									<span
+										class="text-xs px-1.5 py-0.5 border border-rose-500/40 bg-rose-500/10 text-rose-500"
+									>
 										Interrupted
 									</span>
 								{/if}
@@ -342,7 +344,7 @@
 									type="button"
 									onclick={() => copyResponse(msg.id, msg.content)}
 									aria-label="Copy response"
-									class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono-meta border border-[var(--line)] text-[var(--mute)] hover:text-[var(--ink)] hover:border-[var(--v)] transition-colors cursor-pointer"
+									class="inline-flex items-center gap-1 px-2 py-1 text-xs border border-[var(--line)] text-[var(--mute)] hover:text-[var(--ink)] hover:border-[var(--v)] transition-colors cursor-pointer"
 								>
 									{#if copiedMessageId === msg.id}
 										<Check class="w-3 h-3 text-emerald-500" />
@@ -358,7 +360,7 @@
 										type="button"
 										onclick={onRetry}
 										aria-label="Retry response"
-										class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono-meta border border-[var(--line)] text-[var(--mute)] hover:text-[var(--ink)] hover:border-[var(--v)] transition-colors cursor-pointer"
+										class="inline-flex items-center gap-1 px-2 py-1 text-xs border border-[var(--line)] text-[var(--mute)] hover:text-[var(--ink)] hover:border-[var(--v)] transition-colors cursor-pointer"
 									>
 										<RotateCcw class="w-3 h-3" />
 										<span>Retry</span>
@@ -371,17 +373,17 @@
 
 						{#if (msg.citations?.length ?? 0) > 0}
 							<div class="pt-2 border-t border-[var(--line)]/60 space-y-1.5">
-								<p class="font-mono-meta text-[10px] uppercase tracking-wider text-[var(--mute)]">
-									Retrieved Reference Sources
-								</p>
+								<p class="text-xs text-[var(--mute)]">Retrieved Reference Sources</p>
 								<div class="flex flex-wrap gap-1.5">
 									{#each msg.citations ?? [] as cite (cite.chunk_id)}
-										<div class="text-[11px] px-2 py-1 border border-[var(--line)] bg-[var(--panel)]/60 text-[var(--ink)]">
+										<div
+											class="text-xs px-2 py-1 border border-[var(--line)] bg-[var(--surface)]/60 text-[var(--ink)]"
+										>
 											<span class="font-medium">{cite.section_title || cite.title}</span>
 											{#if cite.chapter_label}
 												<span class="text-[var(--mute)]"> · {cite.chapter_label}</span>
 											{/if}
-											<span class="font-mono-meta text-[10px] text-[var(--mute)]">
+											<span class="text-xs text-[var(--mute)]">
 												({cite.license})
 											</span>
 										</div>
@@ -389,7 +391,7 @@
 								</div>
 							</div>
 						{:else if msg.groundingStatus && msg.groundingStatus !== 'grounded' && msg.groundingNote}
-							<p class="pt-2 border-t border-[var(--line)]/60 text-[11px] text-[var(--mute)]">
+							<p class="pt-2 border-t border-[var(--line)]/60 text-xs text-[var(--mute)]">
 								{msg.groundingNote}
 							</p>
 						{/if}
@@ -402,14 +404,16 @@
 					aria-label="Companion generating response"
 					class="border border-[var(--v)]/50 bg-[var(--bg)]/50 p-4 space-y-3"
 				>
-					<div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--line)]/70">
-						<span class="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--v)]">
+					<div
+						class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--line)]/70"
+					>
+						<span class="text-xs text-[var(--v)]">
 							{isStrictMode ? 'Validating Spoiler Safety' : 'Streaming Response'}
 						</span>
 						<button
 							type="button"
 							onclick={onStop}
-							class="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono-meta border border-[var(--line)] text-[var(--ink)] hover:border-rose-500 hover:text-rose-500 transition-colors cursor-pointer"
+							class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs border border-[var(--line)] text-[var(--ink)] hover:border-rose-500 hover:text-rose-500 transition-colors cursor-pointer"
 						>
 							<Square class="w-3 h-3 fill-current" />
 							<span>Stop</span>
@@ -430,9 +434,7 @@
 					{:else if streamingContent}
 						<SafeMarkdown content={streamingContent} />
 					{:else}
-						<p class="text-xs text-[var(--mute)] m-0 animate-pulse">
-							Connecting to companion...
-						</p>
+						<p class="text-xs text-[var(--mute)] m-0 animate-pulse">Connecting to companion...</p>
 					{/if}
 				</article>
 			{/if}
@@ -454,7 +456,7 @@
 					<button
 						type="button"
 						onclick={onRetry}
-						class="inline-flex items-center gap-1 px-2.5 py-1 border border-[var(--line)] bg-[var(--surface)] font-mono-meta uppercase tracking-wider text-[11px] hover:border-[var(--v)] cursor-pointer"
+						class="inline-flex items-center gap-1 px-2.5 py-1 border border-[var(--line)] bg-[var(--surface)] text-xs hover:border-[var(--v)] cursor-pointer"
 					>
 						<RotateCcw class="w-3 h-3" />
 						<span>Retry</span>
@@ -478,7 +480,7 @@
 			e.preventDefault();
 			handleSubmit();
 		}}
-		class="shrink-0 p-3 sm:p-4 border-t border-[var(--line)] bg-[var(--bg)]/60 space-y-2"
+		class="composer space-y-2"
 	>
 		<label for="companion-composer" class="sr-only">
 			Message the AI companion for {game.name}
@@ -493,9 +495,7 @@
 				rows={2}
 				maxlength={2000}
 				disabled={providerDisabled}
-				placeholder={providerDisabled
-					? 'Companion provider unavailable...'
-					: `Ask about ${game.name} (Enter to send, Shift+Enter for new line)...`}
+				placeholder={providerDisabled ? 'Companion unavailable' : `Ask about ${game.name}…`}
 				class="flex-1 min-w-0 resize-none px-3.5 py-2.5 text-sm bg-[var(--surface)] border border-[var(--line)] text-[var(--ink)] placeholder:text-[var(--mute)] focus-visible:outline-2 focus-visible:outline-[var(--v)] disabled:opacity-50"
 			></textarea>
 
@@ -504,7 +504,7 @@
 					type="button"
 					onclick={onStop}
 					aria-label="Stop generating"
-					class="shrink-0 h-[42px] px-4 inline-flex items-center gap-2 border border-rose-500/60 bg-rose-500/10 text-rose-500 hover:bg-rose-500 hover:text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer"
+					class="shrink-0 h-[42px] px-4 inline-flex items-center gap-2 border border-rose-500/60 bg-rose-500/10 text-rose-500 hover:bg-rose-500 hover:text-white text-xs font-semibold transition-colors cursor-pointer"
 				>
 					<Square class="w-3.5 h-3.5 fill-current" />
 					<span class="hidden sm:inline">Stop</span>
@@ -514,7 +514,7 @@
 					type="submit"
 					disabled={!draft.trim() || providerDisabled}
 					aria-label="Send message"
-					class="shrink-0 h-[42px] px-4 inline-flex items-center gap-2 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+					class="shrink-0 h-[42px] px-4 inline-flex items-center gap-2 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
 				>
 					<Send class="w-3.5 h-3.5" />
 					<span class="hidden sm:inline">Send</span>
@@ -522,9 +522,9 @@
 			{/if}
 		</div>
 
-		<div class="flex items-center justify-between gap-2 text-[11px] font-mono-meta text-[var(--mute)]">
+		<div class="flex items-center justify-between gap-2 text-xs text-[var(--mute)]">
 			<span>
-				{isStrictMode ? 'Strict mode: buffered spoiler check' : 'Standard mode: live streaming'}
+				{isStrictMode ? 'Strict · Checked before display' : 'Standard · Live answers'}
 			</span>
 			{#if draft.length > 1600}
 				<span class={draft.length >= 1950 ? 'text-amber-500' : ''}>
@@ -534,3 +534,60 @@
 		</div>
 	</form>
 </section>
+
+<style>
+	.conversation {
+		background: var(--surface);
+		border-radius: 14px;
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+		border: 1px solid var(--line);
+		height: clamp(620px, calc(100dvh - 16rem), 1050px);
+		overflow-wrap: anywhere;
+	}
+	.feed {
+		scrollbar-width: thin;
+	}
+	.player {
+		border-left: 2px solid var(--signal);
+		padding: 4px 0 4px 18px;
+	}
+	.questions {
+		display: grid;
+	}
+	.question {
+		display: grid;
+		text-align: left;
+		grid-template-columns: minmax(112px, 1fr) 2fr;
+		gap: 12px;
+		padding-block: 14px;
+		border-top: 1px solid var(--line);
+		align-items: center;
+	}
+	.question:hover {
+		background: var(--v-soft);
+	}
+	.question div {
+		font-size: 0.88rem;
+	}
+	.composer {
+		padding: 14px 22px 18px;
+		border-top: 1px solid var(--line);
+	}
+	.composer > div {
+		align-items: center;
+	}
+	@media (max-width: 640px) {
+		.conversation {
+			height: clamp(480px, calc(100svh - 19rem), 740px);
+		}
+		.composer {
+			padding: 12px;
+		}
+		.question {
+			grid-template-columns: 1fr;
+			gap: 4px;
+		}
+	}
+</style>

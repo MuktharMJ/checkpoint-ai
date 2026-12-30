@@ -8,12 +8,7 @@
 	 *   onclick: () => void
 	 * }}
 	 */
-	let {
-		loading = false,
-		disabled = false,
-		label = 'Continue with Google',
-		onclick
-	} = $props();
+	let { loading = false, disabled = false, label = 'Continue with Google', onclick } = $props();
 </script>
 
 <button

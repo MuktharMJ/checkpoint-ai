@@ -43,7 +43,10 @@
 	<title>Sign in — Checkpoint AI</title>
 </svelte:head>
 
-<AuthShell title="Sign in" subtitle="Access your game library, checkpoints, and spoiler-aware companion.">
+<AuthShell
+	title="Sign in"
+	subtitle="Access your game library, checkpoints, and spoiler-aware companion."
+>
 	{#if activeError}
 		<div
 			role="alert"
@@ -54,17 +57,11 @@
 		</div>
 	{/if}
 
-	<GoogleSignInButton
-		loading={oauthLoading}
-		disabled={formLoading}
-		onclick={handleGoogleLogin}
-	/>
+	<GoogleSignInButton loading={oauthLoading} disabled={formLoading} onclick={handleGoogleLogin} />
 
 	<div class="relative flex items-center gap-3">
 		<div class="flex-1 h-px bg-[var(--line)]"></div>
-		<span class="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--mute)]">
-			or email
-		</span>
+		<span class="text-xs text-[var(--mute)]"> or email </span>
 		<div class="flex-1 h-px bg-[var(--line)]"></div>
 	</div>
 
@@ -84,12 +81,7 @@
 		<input type="hidden" name="redirectTo" value={data.redirectTo} />
 
 		<div class="space-y-1.5">
-			<label
-				for="login-email"
-				class="block font-mono-meta text-[11px] uppercase tracking-wider text-[var(--mute)]"
-			>
-				Email
-			</label>
+			<label for="login-email" class="block text-xs text-[var(--mute)]"> Email </label>
 			<input
 				id="login-email"
 				name="email"
@@ -103,12 +95,7 @@
 
 		<div class="space-y-1.5">
 			<div class="flex items-center justify-between gap-2">
-				<label
-					for="login-password"
-					class="block font-mono-meta text-[11px] uppercase tracking-wider text-[var(--mute)]"
-				>
-					Password
-				</label>
+				<label for="login-password" class="block text-xs text-[var(--mute)]"> Password </label>
 				<a href="/forgot-password" class="text-xs text-[var(--v)] hover:underline no-underline">
 					Forgot password?
 				</a>
@@ -126,7 +113,7 @@
 		<button
 			type="submit"
 			disabled={formLoading || oauthLoading}
-			class="w-full h-11 px-4 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+			class="w-full h-11 px-4 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
 		>
 			{formLoading ? 'Signing in...' : 'Sign in'}
 		</button>
