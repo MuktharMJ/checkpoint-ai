@@ -58,12 +58,7 @@
 			class="space-y-4"
 		>
 			<div class="space-y-1.5">
-				<label
-					for="forgot-email"
-					class="block font-mono-meta text-[11px] uppercase tracking-wider text-[var(--mute)]"
-				>
-					Email
-				</label>
+				<label for="forgot-email" class="block text-xs text-[var(--mute)]"> Email </label>
 				<input
 					id="forgot-email"
 					name="email"
@@ -78,7 +73,7 @@
 			<button
 				type="submit"
 				disabled={loading}
-				class="w-full h-11 px-4 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+				class="w-full h-11 px-4 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
 			>
 				{loading ? 'Sending link...' : 'Send recovery link'}
 			</button>

@@ -86,9 +86,7 @@
 
 		<div class="relative flex items-center gap-3">
 			<div class="flex-1 h-px bg-[var(--line)]"></div>
-			<span class="font-mono-meta text-[11px] uppercase tracking-wider text-[var(--mute)]">
-				or email
-			</span>
+			<span class="text-xs text-[var(--mute)]"> or email </span>
 			<div class="flex-1 h-px bg-[var(--line)]"></div>
 		</div>
 
@@ -106,12 +104,7 @@
 			class="space-y-4"
 		>
 			<div class="space-y-1.5">
-				<label
-					for="register-email"
-					class="block font-mono-meta text-[11px] uppercase tracking-wider text-[var(--mute)]"
-				>
-					Email
-				</label>
+				<label for="register-email" class="block text-xs text-[var(--mute)]"> Email </label>
 				<input
 					id="register-email"
 					name="email"
@@ -124,12 +117,7 @@
 			</div>
 
 			<div class="space-y-1.5">
-				<label
-					for="register-password"
-					class="block font-mono-meta text-[11px] uppercase tracking-wider text-[var(--mute)]"
-				>
-					Password
-				</label>
+				<label for="register-password" class="block text-xs text-[var(--mute)]"> Password </label>
 				<input
 					id="register-password"
 					name="password"
@@ -139,14 +127,11 @@
 					required
 					class="w-full h-10 px-3 text-sm bg-[var(--bg)] border border-[var(--line)] text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--v)]"
 				/>
-				<p class="text-[11px] text-[var(--mute)] m-0">Minimum 8 characters.</p>
+				<p class="text-xs text-[var(--mute)] m-0">Minimum 8 characters.</p>
 			</div>
 
 			<div class="space-y-1.5">
-				<label
-					for="register-confirm"
-					class="block font-mono-meta text-[11px] uppercase tracking-wider text-[var(--mute)]"
-				>
+				<label for="register-confirm" class="block text-xs text-[var(--mute)]">
 					Confirm Password
 				</label>
 				<input
@@ -163,7 +148,7 @@
 			<button
 				type="submit"
 				disabled={formLoading || oauthLoading}
-				class="w-full h-11 px-4 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+				class="w-full h-11 px-4 bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--v)] hover:text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
 			>
 				{formLoading ? 'Creating account...' : 'Create account'}
 			</button>
