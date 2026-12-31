@@ -54,6 +54,7 @@ class Settings:
     openrouter_eval_budget_usd: float = 2.0
     openrouter_max_rpm: int = 15
     openrouter_timeout_seconds: float = 30.0
+    app_public_url: str = "http://localhost:5173"
     supabase_url: str = ""
     supabase_jwt_audience: str = "authenticated"
     supabase_jwks_cache_ttl_seconds: int = 300
@@ -90,6 +91,8 @@ def get_settings() -> Settings:
         openrouter_eval_budget_usd=_parse_float("OPENROUTER_EVAL_BUDGET_USD", 2.0),
         openrouter_max_rpm=_parse_int("OPENROUTER_MAX_RPM", 15),
         openrouter_timeout_seconds=_parse_float("OPENROUTER_TIMEOUT_SECONDS", 30.0),
+        app_public_url=os.getenv("APP_PUBLIC_URL", "http://localhost:5173").strip().rstrip("/")
+        or "http://localhost:5173",
         supabase_url=os.getenv("SUPABASE_URL", "").strip().rstrip("/"),
         supabase_jwt_audience=os.getenv("SUPABASE_JWT_AUDIENCE", "authenticated").strip() or "authenticated",
         supabase_jwks_cache_ttl_seconds=_parse_int("SUPABASE_JWKS_CACHE_TTL_SECONDS", 300),
