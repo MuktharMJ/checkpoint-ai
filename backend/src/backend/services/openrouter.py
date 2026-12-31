@@ -342,7 +342,7 @@ class OpenRouterService:
         return {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "HTTP-Referer": "http://localhost:5173",
+            "HTTP-Referer": self._settings.app_public_url,
             "X-Title": "Checkpoint AI",
         }
 
@@ -391,10 +391,24 @@ class OpenRouterService:
             estimated_cost_usd=round(cost, 6),
         )
 
+    @staticmethod
+    def _has_checkpoint_context(checkpoint: Any) -> bool:
+        if checkpoint is None:
+            return False
+        return any(
+            isinstance(val, str) and bool(val.strip())
+            for val in (
+                getattr(checkpoint, "chapter", None),
+                getattr(checkpoint, "mission", None),
+                getattr(checkpoint, "location", None),
+                getattr(checkpoint, "user_note", None),
+            )
+        )
+
     async def chat_buffered(
         self, request: CompanionChatRequest, user_id: str = "anonymous"
     ) -> CompanionChatResponse:
-        """Execute a non-streamed OpenRouter call with strict spoiler validation."""
+        """Execute a non-streamed OpenRouter call with strict spoiler validation and abstention."""
         api_key = self._require_api_key()
         model = self._settings.openrouter_model
         reserved = await self._budget.reserve(self._worst_case_cost(model, request), user_id=user_id)
@@ -402,7 +416,65 @@ class OpenRouterService:
         retrieval: RetrievalResult | None = None
 
         try:
+            # Strict mode abstains before LLM inference when checkpoint boundary or RAG grounding is missing
+            if (
+                request.spoiler_mode == "strict"
+                and self._rag is not None
+                and not self._has_checkpoint_context(request.latest_checkpoint)
+            ):
+                await self._budget.reconcile(reserved, 0.0, user_id=user_id)
+                reconciled = True
+                return CompanionChatResponse(
+                    content=(
+                        "Strict mode needs a recorded checkpoint (chapter, mission, location, or note) "
+                        "to anchor your spoiler boundary. Log your current checkpoint first, or switch "
+                        "to Standard mode for general gameplay advice."
+                    ),
+                    model="checkpoint-guardrail",
+                    spoiler_mode=request.spoiler_mode,
+                    buffered=True,
+                    spoiler_check_flagged=False,
+                    grounding_status="no_match",
+                    grounding_note="Abstained in Strict mode because no checkpoint is recorded.",
+                    citations=[],
+                    usage=CompanionUsage(),
+                )
+
             retrieval = await self._retrieve_context(request)
+
+            if request.spoiler_mode == "strict" and self._rag is not None:
+                if retrieval is None or retrieval.status != "grounded" or not retrieval.chunks:
+                    emb_tokens = retrieval.embedding_tokens if retrieval else 0
+                    emb_cost = retrieval.embedding_cost_usd if retrieval else 0.0
+                    await self._budget.reconcile(reserved, emb_cost, user_id=user_id)
+                    reconciled = True
+                    g_status: GroundingStatus = retrieval.status if retrieval else "unavailable"
+                    g_note = (
+                        retrieval.note
+                        if retrieval and retrieval.note
+                        else "Strict mode abstained because verified checkpoint-bounded evidence is unavailable."
+                    )
+                    return CompanionChatResponse(
+                        content=(
+                            "I don't have verified, spoiler-bounded reference data for this title or "
+                            "checkpoint boundary, so Strict mode cannot answer without risking unverified "
+                            "details or late-game spoilers. Try updating your checkpoint, or switch to "
+                            "Standard mode if you want general guidance."
+                        ),
+                        model="checkpoint-guardrail",
+                        spoiler_mode=request.spoiler_mode,
+                        buffered=True,
+                        spoiler_check_flagged=False,
+                        grounding_status=g_status,
+                        grounding_note=g_note,
+                        citations=[],
+                        usage=CompanionUsage(
+                            embedding_tokens=emb_tokens,
+                            total_tokens=emb_tokens,
+                            estimated_cost_usd=round(emb_cost, 6),
+                        ),
+                    )
+
             try:
                 response = await self._client.post(
                     OPENROUTER_CHAT_URL,
