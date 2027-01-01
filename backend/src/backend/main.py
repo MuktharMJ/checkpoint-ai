@@ -2,8 +2,9 @@
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from backend.auth import SupabaseJWTVerifier
 from backend.config import Settings, get_settings
@@ -80,6 +81,25 @@ def create_app(
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
+
+    max_api_body_bytes = 65536
+
+    @application.middleware("http")
+    async def limit_request_body_size(request: Request, call_next):
+        if request.url.path.startswith("/api/") and request.method in {"POST", "PUT", "PATCH"}:
+            content_length = request.headers.get("content-length")
+            if content_length and content_length.isdigit() and int(content_length) > max_api_body_bytes:
+                return JSONResponse(
+                    status_code=413,
+                    content={"detail": "Request payload exceeds 64 KB limit."},
+                )
+            body = await request.body()
+            if len(body) > max_api_body_bytes:
+                return JSONResponse(
+                    status_code=413,
+                    content={"detail": "Request payload exceeds 64 KB limit."},
+                )
+        return await call_next(request)
 
     @application.get("/health", tags=["system"])
     def health_check() -> dict[str, str]:
